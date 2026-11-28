@@ -974,7 +974,8 @@ It needs nobody once it has started. Most of the time is downloads. It:
    The README clones `stable`, and the run clones what is about to be
    certified, `main` or the branch given with `-Branch`.
 3. Runs the checks, `recertify-checks.ps1`, in a new elevated pwsh.
-4. Copies every log and the check results to `~\cert\<time>-<branch>`.
+4. Copies every log and the check results to `~\cert\<time>-<branch>`, and
+   winget's own logs to a `winget` folder there.
 5. Prints each step's outcome, each failed check with what it expected and
    found, and `CERTIFIED` or `NOT CERTIFIED`. The exit code is 0 only for the
    first.
@@ -983,7 +984,13 @@ It needs nobody once it has started. Most of the time is downloads. It:
    it. A CERTIFIED run ends by printing the `record.ps1` command for it.
 
 `recertify.log` in that folder is the whole run as it was printed, and
-`apply.log` is the rebuild's own output. For a branch run made before a merge,
+`apply.log` is the rebuild's own output. The `winget` folder holds the log
+winget keeps for each command it ran in the VM, and each installer's log
+beside it. When a package was not installed, `apply.log` has the one line
+winget printed and these have the reason. They are copied from every run,
+about 7 MB, so a failed run's can be read against a good run's. winget names
+each file for the package and the time: `WinGet-<package id>.<version>-<time>.log`
+for an install, `WinGet-<time>.log` for the command as a whole. For a branch run made before a merge,
 put the verdict, the commit and the tree in the pull request.
 
 The VM is left running as the rebuild left it, to be looked at. The next run
