@@ -135,6 +135,15 @@ Test-Outcome 'Tailscale stays connected with nobody signed in to Windows' 'Force
     "ForceDaemon: $("$($prefs.ForceDaemon)".ToLower())"
 } { param($found) $found -eq 'ForceDaemon: true' }
 
+# --- ssh-agent (script 17) ---------------------------------------------------
+
+# Whether the agent holds a key is not checked: keys are copied to the machine
+# by hand, and the certification VM has none.
+Test-Outcome 'the ssh-agent is running and starts with Windows' 'Running, Automatic' {
+    $service = Get-Service ssh-agent
+    "$($service.Status), $($service.StartType)"
+} { param($found) $found -eq 'Running, Automatic' }
+
 # --- chezmoi ----------------------------------------------------------------
 
 # Always-run scripts are left out: script 15 is pending after every apply. The

@@ -61,6 +61,11 @@ meaningful, and they are not open to a better idea.
   `-File`.
 - **Check outcomes, not exit codes.** Read back the file, the registry value
   or the program's own report of its version.
+- **Give a test of `ssh`, `ssh-add` or `sshd` a time limit.** Over ssh, each
+  has been seen not to return when its stderr is a pipe, which `2>&1` makes.
+  Start it with `Start-Process`, with its output sent to files, wait with a
+  limit, and stop it by process id when the limit passes. A test that hangs
+  stays running on sophon after the ssh session that started it has gone.
 
 ## Getting a branch onto sophon
 
@@ -273,6 +278,7 @@ gave. Read it before changing the script, and run those cases again.
 | `record.ps1` | `tests\record.tests.ps1` |
 | 15 `git_hooks_path`, `.githooks`, the hook checks | #36 |
 | 16 `tailscale`, the Tailscale checks | #37 |
+| 17 `ssh_agent`, the ssh-agent check, what the agent does with a key | #46 |
 | The rebuild as a whole | "Certification" in the README |
 
 ## Departing from this file

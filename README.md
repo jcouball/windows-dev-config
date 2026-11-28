@@ -1313,6 +1313,7 @@ dot_local/bin/recertify-checks.ps1.tmpl     the checks a rebuilt machine has to 
   run_onchange_after_14_terminal_font.ps1.tmpl     set Terminal's font to MesloLGS NF
   run_after_15_git_hooks_path.ps1.tmpl             point the source's git at .githooks, on every apply
   run_onchange_after_16_tailscale.ps1              keep Tailscale connected with nobody signed in
+  run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
 ```
 
 Two scripts share the number `02` because they are one job: making PowerShell
@@ -1641,7 +1642,9 @@ login without a commit to record it.
 sophon can open `neuromancer`, `cortex` and `rama` by name once it holds the
 key for that machine. The private keys are kept on the primary development
 machine, which is Neuromancer. sophon normally holds none, so `ssh rama` from
-sophon is refused until it is given the key.
+sophon is refused until it is given the key. It holds the keys only while it
+is the primary development machine, and they come off when it stops being
+that.
 
 To give sophon the key for rama, copy it from Neuromancer:
 
@@ -1650,14 +1653,110 @@ scp ~/.ssh/id_ed25519_rama sophon:.ssh/
 ```
 
 Then `ssh rama` on sophon connects. For another machine, use its name in place
-of `rama`. The key can stay on sophon for as long as sophon needs the
-connection. To take it away, delete the file.
+of `rama`.
 
-- **A key with a passphrase is asked for on every connection.** Nothing on
-  sophon keeps a key unlocked yet:
-  [#42](https://github.com/jcouball/windows-dev-config/issues/42). Someone has
-  to be there to type it, so a command run with nobody at the keyboard, or
-  over an ssh session with no terminal, cannot use such a key.
+**Choose, for each copy, whether it keeps its passphrase.** Both work with the
+same config:
+
+| The copy on sophon | To use it | After a restart of sophon | What a stolen copy of the file gives |
+| --- | --- | --- | --- |
+| Has its passphrase | `ssh-add` once, at the desktop, typing the passphrase | Fails until james has signed in at the desktop once | Nothing without the passphrase |
+| Has none | Nothing | Works at once, with nobody signed in | The login it opens |
+
+Either way, anything running as james on sophon can use the key with no
+prompt. The difference is the restart, and the file.
+
+**With its passphrase,** hand the key to the Windows ssh-agent, a service that
+script 17 sets to start with Windows:
+
+```powershell
+ssh-add $env:USERPROFILE\.ssh\id_ed25519_rama
+```
+
+Without that, `ssh rama` asks for the passphrase on every connection. The
+agent stores the key in the registry, under
+`HKCU:\Software\OpenSSH\Agent\Keys`, so it still has it after a restart, with
+nothing typed. `ssh-add -l` lists what it holds.
+
+**With none,** take the passphrase off sophon's copy, and leave the key out of
+the agent:
+
+```powershell
+ssh-keygen -p -f $env:USERPROFILE\.ssh\id_ed25519_rama
+```
+
+It asks for the old passphrase, and twice for a new one: press Enter both
+times. The copy on the primary development machine keeps its passphrase.
+
+**Never put a key with no passphrase in the agent.** `ssh` uses the agent's
+copy when there is one, and after a restart the agent refuses to sign until
+someone has signed in. `ssh` does not go back to the file, so the connection
+fails. Measured on 2026-11-28 with the deploy key, which has no passphrase, its
+file in place and a copy in the agent, after a restart with nobody signed in:
+`signing failed ... agent refused operation`, then `Permission denied`. With
+`-o IdentityAgent=none`, and again once the key was out of the agent, the same
+command connected. That is why the blocks
+have no `AddKeysToAgent yes`: it would hand every key to the agent on its
+first use. Tested without the option in sophon's own config:
+`ssh -o AddKeysToAgent=yes` does add the key, with or without a passphrase.
+
+**To take a key away, take it out of the agent first, then delete the file.**
+Deleting the file alone leaves the agent's copy, which goes on working. So
+take it out, and look at what the agent still holds:
+
+```powershell
+ssh-add -d $env:USERPROFILE\.ssh\id_ed25519_rama
+ssh-add -l
+```
+
+Delete the file only when `ssh-add -l` has answered and does not list the
+key. It answers with the keys the agent holds, one line each, or with `The
+agent has no identities`. `ssh-keygen -lf <file>` prints the key's
+fingerprint, to compare with those lines.
+
+```powershell
+Remove-Item $env:USERPROFILE\.ssh\id_ed25519_rama
+```
+
+- **`Error connecting to agent` means the service is stopped, not that the
+  key is gone.** The agent's copy is in the registry and works again when the
+  service starts. Start it, from an elevated terminal, and run the two
+  commands again: `Start-Service ssh-agent`.
+- **`ssh-add -d` fails for a key that was never in the agent,** which is every
+  key with no passphrase: `Could not remove identity ... agent refused
+  operation`. That is why the test is what `ssh-add -l` lists, not whether
+  `ssh-add -d` succeeded.
+- **If the file is already gone,** `ssh-add -d` takes a public key file in its
+  place, and `ssh-add -D` empties the agent.
+
+What was measured about the agent, all on 2026-11-28, in ssh sessions into
+sophon that logged in with a key:
+
+- **A session can use a key the agent holds, while james is signed in at the
+  desktop.** `ssh-add -l` listed the keys, `ssh-add -T` signed with one, and
+  `ssh-add` added one.
+- **After a restart, the agent gives up no key until james signs in at the
+  desktop.** With nobody signed in, `ssh-add -l` still listed the keys, and
+  every use was refused. `ssh-add -T` said `agent refused operation`, and a
+  connection failed with `signing failed ... agent refused operation`. Once
+  james had signed in at the desktop, the same commands in a new ssh session
+  worked, with nothing typed for the keys. The agent keeps each key encrypted
+  for the account, and Windows can decrypt it only after a sign-in with the
+  password, which a key login is not; that reason is inferred from the
+  result, not tested.
+- **One sign-in after a restart is enough.** The agent went on giving up keys
+  with the desktop locked, and after james had signed out, with nobody signed
+  in, four minutes later as well. Not measured: longer than those four
+  minutes.
+- **Only a session with no terminal cannot type a passphrase.** A key that
+  has a passphrase, and is not in the agent yet, fails in a command run as
+  `ssh sophon <command>`, which has no terminal to ask on. `ssh sophon` by
+  hand has one, as does `ssh -t sophon <command>`: in such a session
+  `ssh-add` asked for a key's passphrase and added the key. So add it at the
+  desktop or in a session by hand. That was measured while james was signed
+  in at the desktop, and not after a restart with nobody signed in.
+- **In an ssh session, send what `ssh` writes to a file, not to a pipe.**
+  [Small gotchas](#small-gotchas) has the reason.
 - **The blocks use the tailnet names,** so Tailscale has to be running on
   sophon and on the other machine.
 - **A machine's host key is trusted the first time it is seen.** The blocks
@@ -1687,9 +1786,12 @@ a certification can be recorded as a tag from an ssh session
 | GitHub's host keys | `C:\Users\james\.ssh\known_hosts` on sophon |
 | Push URL and ssh command | the git config of the chezmoi source, `C:\Users\james\.local\share\chezmoi\.git\config` |
 
-The key has no passphrase because the push runs with nobody there to type one,
-and the Windows ssh-agent is locked in an ssh session for the same reason
-Credential Manager is.
+The key has no passphrase because the push runs with nobody there to type one.
+The ssh-agent could not hold it for that push: after a restart the agent gives
+up no key until someone signs in at the desktop, as
+[Connecting from sophon to another machine](#connecting-from-sophon-to-another-machine)
+says, and the push uses the ssh that Git for Windows ships, which does not use
+the Windows agent.
 
 **None of this is managed by chezmoi.** The key is a secret made by hand on the
 machine, as [Deliberately not managed](#deliberately-not-managed) says, and the
@@ -2596,6 +2698,18 @@ unreachable objects, so the old commit may remain fetchable by SHA afterwards.
   SSH. Only `-E <logfile>`, or a redirect to a file, returns. Script 11 runs
   every sshd check with `-E` for that reason; a check added without it works
   until the first bad config, then stops the apply for good.
+- **`ssh` and `ssh-add` do not return, in an SSH session, when stderr is a
+  pipe.** Seen on 2026-11-28 with OpenSSH for Windows 9.5, in a session into
+  sophon: `ssh -n -o BatchMode=yes -T git@github.com` printed GitHub's greeting
+  on stderr and never exited when its stderr was a pipe, and exited at once
+  when stderr was the session's own or a file. What stdout was made no
+  difference. `ssh-add <file>`, which reports on stderr, did the same once.
+  PowerShell's `2>&1` on such a command makes that pipe. So run it bare, or
+  through `Start-Process` with `-RedirectStandardError` to a file and a time
+  limit, and stop it by process id if the limit passes. Not tested at the
+  desktop. This is likely what the [deploy key](#set-up-the-deploy-key)
+  section describes for a push through this client, since git reads its ssh
+  through pipes; that was not tested either.
 - **Inside an SSH session, `pwsh` on `PATH` is still the MSIX alias**, which a
   session may not be able to start. Use `& "$PSHOME\pwsh.exe"` for a child
   shell; `$PSHOME` is the ZIP copy that sshd launched.
