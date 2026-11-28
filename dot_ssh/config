@@ -4,12 +4,21 @@
 # THE OTHER MACHINES. Each accepts one key, named for the machine it opens.
 # The private keys are kept on the primary development machine, which is
 # Neuromancer, so sophon normally holds none. To connect from sophon, put a
-# copy of the key at the path its block names. It can stay as long as sophon
-# needs the connection. The names are the ones the machines have on the
-# tailnet, so Tailscale has to be running at both ends.
+# copy of the key at the path its block names. sophon holds the keys only
+# while it is the primary development machine. The names are the ones the
+# machines have on the tailnet, so Tailscale has to be running at both ends.
 #
-# Nothing here keeps a key unlocked: a key with a passphrase is asked for on
-# every connection. Issue #42 is about changing that.
+# A KEY'S PASSPHRASE. A key with a passphrase is asked for on every
+# connection until it is in the Windows ssh-agent, which script 17 keeps
+# running: `ssh-add <file>`, once. The agent keeps it until `ssh-add -d` takes
+# it out. After a restart the agent gives up no key until james has signed in
+# at the desktop once. A key with no passphrase needs no agent and works
+# straight after a restart.
+#
+# NO AddKeysToAgent, on purpose. It would hand a key with no passphrase to the
+# agent too, and ssh uses the agent's copy when there is one. After a restart
+# the agent refuses to sign, ssh does not go back to the file, and the
+# connection fails, in the one case such a key is for.
 #
 # accept-new: a machine's host key is trusted the first time it is seen and
 # written to known_hosts; a different key later is refused. Without it the
