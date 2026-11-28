@@ -19,7 +19,8 @@
 #        apply             chezmoi init --apply --branch <branch> <repo>  (elevated)
 #        terminal          open Windows Terminal once, then chezmoi apply twice
 #        checks            recertify-checks.ps1, in a new shell (elevated)
-#   3. Copies every log and the check results to ~\cert\<time>-<branch>.
+#   3. Copies every log and the check results to ~\cert\<time>-<branch>,
+#      and winget's own logs to a winget folder there.
 #   4. Prints which steps and checks passed. Exit code 0 only if all did.
 #   5. Writes result.json there: the verdict, what was built and the count of
 #      checks. record.ps1 reads it to record a CERTIFIED run as a tag.
@@ -373,6 +374,48 @@ try {
     }
 } catch {
     Write-Line "Could not copy the logs: $($_.Exception.Message). They are in $dir in the VM."
+}
+
+# winget's own logs. A step's log has what winget printed, which for a package
+# that failed is often one line. Why it failed is in the log winget keeps for
+# each command, and in the installer's log beside it, in the account that ran
+# winget. The next run restores the checkpoint and they are gone: three runs
+# failed inside winget import before anyone could read why (issue #39). They
+# are copied from every run, not only a failed one, because a failed run's
+# logs are read against a good run's. A run's worth is about 7 MB.
+#
+# All of a run's winget commands write to the one folder: the unelevated
+# install of chezmoi, the elevated import, and the import of the portable
+# packages from a task. `winget --info` prints the folder.
+#
+# Not having them never changes the verdict.
+Write-Line "Copying winget's logs out of the VM"
+try {
+    $wingetLogs = Invoke-InVM {
+        $folder = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir'
+        $files = @(Get-ChildItem $folder -Recurse -File -ErrorAction SilentlyContinue)
+        [pscustomobject]@{
+            Folder = $folder
+            Count  = $files.Count
+            Bytes  = [long]($files | Measure-Object -Property Length -Sum).Sum
+        }
+    }
+    if ($wingetLogs.Count -eq 0) {
+        Write-Line "    winget has written no logs in $($wingetLogs.Folder)."
+    } else {
+        $wingetOut = Join-Path $out 'winget'
+        New-Item -ItemType Directory -Force -Path $wingetOut | Out-Null
+        $session = New-PSSession -VMName $VMName -Credential $Credential
+        try {
+            Copy-Item -FromSession $session -Path (Join-Path $wingetLogs.Folder '*') -Destination $wingetOut -Recurse -Force
+        } finally {
+            Remove-PSSession $session
+        }
+        $copied = @(Get-ChildItem $wingetOut -Recurse -File).Count
+        Write-Line ("    {0} of {1} files, {2:N1} MB, in {3}" -f $copied, $wingetLogs.Count, ($wingetLogs.Bytes / 1MB), $wingetOut)
+    }
+} catch {
+    Write-Line "    Could not copy winget's logs: $($_.Exception.Message)"
 }
 
 # --- 4. the verdict -----------------------------------------------------------
