@@ -6,8 +6,8 @@
 # ~/.local/opt/pwsh-<version>, script 11 points sshd's DefaultShell at it, and
 # ~/.local/bin/sshd-pwsh-drift.ps1 compares it with the interactive MSIX pwsh.
 [sshdPwsh]
-    version = "7.6.7"
-    sha256 = "d2f952ebdbf24386cb8923553aa58e41a846db35a6155ea04c58142a4b16dbb7"
+    version = "7.7.0"
+    sha256 = "7c74e03b20a75b59715847439d046a6214b1863ee79b187872980f139bb4a05f"
 
 # The MSYS2 toolchains that mise's Rubies build native gems with, one per gcc
 # major version. ~/.local/bin/ruby-toolchains.ps1 builds them in
