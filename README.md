@@ -1492,7 +1492,7 @@ rights.** Four limits narrow who can get one:
 | Keys only, from one file. `AuthenticationMethods publickey` allows nothing else, and the repo's `sshd_config` is the one sshd runs. Script 11 confirms both with `sshd -T` | `sshd_config`, script 11 |
 | Port 22 answers only on Private networks, from the local subnet, and to a machine on the tailnet | firewall rule `OpenSSH-Server-In-TCP`, script 11; Tailscale's own `Tailscale-In` rules, which script 11 accepts: see [Tailscale](#tailscale) |
 | No port, agent, X11 or tunnel forwarding. `DisableForwarding yes`, which no key option can override, and `restrict` on every key line as a second check | `sshd_config`, `administrators_authorized_keys` |
-| Each private key has a passphrase, so a copied key file is useless. sophon cannot enforce this | each client; on a Mac, the Keychain holds it |
+| A copy of a private key on a machine that travels has a passphrase, so a stolen copy of the file is useless. A copy on a machine that stays at home has none, so it works after a restart with nobody there to type one. sophon cannot enforce either | each client; on a Mac, the Keychain holds the passphrase |
 
 The limits stop at who can log in. A session runs pwsh from
 `~/.local/opt/pwsh-<version>` and loads `$PROFILE` and mise from the home directory, and
@@ -1506,9 +1506,10 @@ mise open.
 Locking each key to its client's address with `from=` was considered and
 dropped. The firewall already confines logins to the LAN and the tailnet, so
 `from=` only adds protection against a stolen key used from another device on
-one of them, and the
-passphrase covers that case without locking a client out whenever its address
-changes.
+one of them. For a copy on a machine that travels, the passphrase covers that
+case without locking a client out whenever its address changes. A copy on a
+machine that stays at home has no passphrase, and is left to the home's own
+security.
 
 ### Tailscale
 
@@ -1655,8 +1656,8 @@ scp ~/.ssh/id_ed25519_rama sophon:.ssh/
 Then `ssh rama` on sophon connects. For another machine, use its name in place
 of `rama`.
 
-**Choose, for each copy, whether it keeps its passphrase.** Both work with the
-same config:
+**Choose, for each copy, whether it keeps its passphrase.** sophon stays at
+home, so the usual choice is none. Both work with the same config:
 
 | The copy on sophon | To use it | After a restart of sophon | What a stolen copy of the file gives |
 | --- | --- | --- | --- |

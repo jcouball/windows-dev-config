@@ -13,7 +13,8 @@
 # running: `ssh-add <file>`, once. The agent keeps it until `ssh-add -d` takes
 # it out. After a restart the agent gives up no key until james has signed in
 # at the desktop once. A key with no passphrase needs no agent and works
-# straight after a restart.
+# straight after a restart. sophon stays at home, so its copies normally have
+# none.
 #
 # NO AddKeysToAgent, on purpose. It would hand a key with no passphrase to the
 # agent too, and ssh uses the agent's copy when there is one. After a restart
