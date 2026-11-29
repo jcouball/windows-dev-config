@@ -21,8 +21,9 @@
 #     filter is the second check, so a hand edit of the server's key file
 #     cannot switch forwarding on either.
 #
-# Each client's private key should have a passphrase, so a copy of the key
-# file is useless on its own. Nothing here can enforce that.
+# A copy of a private key on a machine that travels should have a passphrase,
+# so a stolen copy of the file is useless on its own. A copy on a machine that
+# stays at home has none. Nothing here can enforce either.
 #
 # Every session runs the ZIP pwsh from .chezmoiexternal.toml.tmpl, not the
 # MSIX build on PATH, which a service cannot start. That pwsh reads the same

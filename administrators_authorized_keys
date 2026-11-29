@@ -15,9 +15,11 @@
 #
 # Generate each key on its client WITH a passphrase. Follow "Authorize a Mac"
 # in the README: its commands refuse to make a key without one, and check the
-# result. The passphrase is what makes a copied key file useless. No from= address
-# restriction: the firewall already limits logins to the LAN and the tailnet, and from= would
-# lock a client out whenever its address changed.
+# result. A copy of the key on a machine that travels keeps the passphrase,
+# which is what makes a stolen copy of the file useless; a copy on a machine
+# that stays at home has none. No from= address restriction: the firewall
+# already limits logins to the LAN and the tailnet, and from= would lock a
+# client out whenever its address changed.
 #
 # Add a line of this form below:
 #
