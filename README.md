@@ -1280,6 +1280,7 @@ administrators_authorized_keys        public keys for SSH; read by script 11, ne
 sshd_config                           sshd's config; copied to C:\ProgramData\ssh by script 11
 
 dot_ssh/config                        ssh from sophon: a Host block for each other machine
+dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
 dot_config/mise/config.toml           the eight pinned tools, and the hook that links a new Ruby
