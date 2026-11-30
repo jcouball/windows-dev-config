@@ -45,7 +45,7 @@ they are cloned into. Issues that span more than one of them are filed there.
 - **Why it is the way it is**
   - [Ownership decisions](#ownership-decisions)
   - [Native JRuby development](#native-jruby-development)
-  - [Certification](#certification) — eleven defects a clean machine found
+  - [Certification](#certification) — the defects only a clean machine found
   - [Secrets](#secrets)
   - [Deliberately not managed](#deliberately-not-managed)
   - [Small gotchas](#small-gotchas)
@@ -2293,8 +2293,9 @@ A clean `chezmoi diff` proves the repo describes this machine. It says nothing
 about whether the repo can *produce* one. So the rebuild was run against a
 throwaway Hyper-V VM — Windows 11 Enterprise 25H2, build 26200, user `certuser`.
 
-**Eleven defects surfaced. Every one was invisible on sophon**, and all sat in
-the recovery path you would only exercise under pressure.
+**The first run surfaced eleven defects. Every one was invisible on sophon**,
+and all sat in the recovery path you would only exercise under pressure. Later
+runs found more: each has a section below.
 
 | Defect | Why sophon masked it |
 | --- | --- |
@@ -2573,6 +2574,33 @@ day before; Windows' own servicing was busy.
 
 Not tested by this run: the fallback to MSYS2's server, which needs the copies
 to be missing, and a rebuild during which Windows asks for a restart.
+
+### The fifth certification: winget on a clean machine (November 2026)
+
+Certification runs on 2026-11-27 and 2026-11-28 ended with packages missing, some
+runs and not others. Two defects in script 01 were behind it. Both depended on
+timing, and both left `winget import` going on to the next package and the
+apply ending as if nothing had failed.
+
+| Defect | Why sophon masked it |
+| --- | --- |
+| **winget 1.30 refuses a portable package from an elevated terminal.** The checkpoint has winget 1.6, and App Installer updates itself to 1.30 two or three minutes after a restore, even while an import is running. A run in which the update came first ended without Claude Code, mise and topgrade | all three were installed long ago, so an import there has nothing to install |
+| **A package whose installer starts while Windows Installer is busy is skipped.** winget counts the WSL package as installed once it is registered, and the package's service goes on installing `wsl.msi` for some seconds after. The next MSI in the manifest, Tailscale's, ended with exit code 1618 | everything is installed, so no MSI runs |
+
+Script 01 now imports the portable packages from a scheduled task that either
+winget accepts (#41), imports a package that ended with 1618 again (#43), and
+exits 1 when an import fails (#44).
+[Install an application](#install-an-application) describes all three, and
+[#39](https://github.com/jcouball/windows-dev-config/issues/39) has the
+measurements.
+
+The first run of `main` with the first fix, on 2026-11-28, was the one that
+showed the second defect: it ended not certified, with Tailscale not
+installed. The run after the second fix passed, 22 of 22 checks.
+
+Not established: whether the Tailscale failure with 1618 in the run of
+2026-11-27 had the same cause. It probably did; that run's logs were not
+checked.
 
 ### Running it again
 
