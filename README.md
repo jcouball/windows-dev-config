@@ -1561,8 +1561,9 @@ port was reachable again.
 What limits the tailnet otherwise is who is on it. Only machines signed in to
 this tailnet can send anything, and the tailnet's access rules, in the admin
 console, say which of them may reach which ports. Those rules are not managed
-here, and by default they allow everything. To keep a service off the tailnet,
-do one of these:
+here, and by default they allow everything. They are left that way on purpose:
+only the owner's devices are signed in to the tailnet, and each may reach the
+others. To keep a service off the tailnet, do one of these:
 
 - Bind it to the loopback address or to sophon's LAN address.
 - Add a Block rule for its port. It blocks the port from the LAN as well:
