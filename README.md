@@ -1767,6 +1767,53 @@ sophon that logged in with a key:
   `known_hosts` and refuses a different one later. Without it the first
   connection asks, and in an ssh session nobody can answer.
 
+### Change the primary development machine
+
+One machine at a time is the primary development machine: the one the
+configuration repos are worked on from. Today it is Neuromancer. Any of the
+four can take the role. What follows the role, on sophon:
+
+| What | While sophon has the role | While it does not |
+| --- | --- | --- |
+| The other machines' ssh keys | a copy of each | none |
+| `gh` | logged in | logged out |
+
+sophon's chezmoi source follows `main` either way, and its
+[deploy key](#deploy-key) stays.
+
+`gh` holds the account's GitHub login, which can write to every repository the
+account can. So it is logged in only where the work needs it, like the keys.
+sophon needs it for nothing else: `record.ps1` pushes with the
+[deploy key](#deploy-key), and `chezmoi update` fetches a public repo.
+
+topgrade runs the same either way: its `gh` extensions step reports `SKIPPED`
+where `gh` is logged out.
+
+The new machine takes the role before the old one gives it up, so the keys can
+be copied from one to the other.
+
+**When sophon takes the role:**
+
+1. Give it the key of each other machine, and choose for each copy whether it
+   keeps its passphrase:
+   [Connecting from sophon to another machine](#connecting-from-sophon-to-another-machine).
+2. In a terminal at sophon's desktop, run `gh auth login`. The login goes into
+   Credential Manager, which an ssh session cannot reach: see
+   [What a session cannot do](#what-a-session-cannot-do). So `gh` works at
+   the desktop and not over ssh, whether or not it is logged in.
+
+**When sophon gives the role up:**
+
+1. Take the other machines' keys away, as the same section says: out of the
+   agent first, then delete the file. The deploy key is not one of them and
+   stays: `record.ps1` pushes with it.
+2. In a terminal at sophon's desktop, run `gh auth logout`.
+
+**Then say where the role went.** Each of the three READMEs names the primary
+development machine, in this section and wherever it says "which is
+Neuromancer": change those. Then update the 1Password secure note "Lost or
+stolen machine, and drive disposal", which lists what each machine holds.
+
 ---
 
 ## Deploy key
@@ -1825,9 +1872,12 @@ ssh-keygen -t ed25519 -N '""' -C "sophon deploy key for windows-dev-config" `
   -f $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy
 ```
 
-Register its public half with write access. This needs `gh` logged in, so run
-it in a terminal at sophon's desktop, or copy the `.pub` file to another
-machine and run it there:
+Register its public half with write access. This needs `gh` logged in, which
+sophon is only while it is the
+[primary development machine](#change-the-primary-development-machine).
+Otherwise copy the `.pub` file to that machine and run it there. Every `gh`
+command in this section names the repo with `-R`, so it runs from any machine
+where `gh` is logged in:
 
 ```powershell
 gh repo deploy-key add $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy.pub `
