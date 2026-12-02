@@ -1875,17 +1875,29 @@ ssh-keygen -t ed25519 -N '""' -C "sophon deploy key for windows-dev-config" `
   -f $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy
 ```
 
-Register its public half with write access. This needs `gh` logged in, which
-sophon is only while it is the
-[primary development machine](#change-the-primary-development-machine).
-Otherwise copy the `.pub` file to that machine and run it there. Every `gh`
-command in this section names the repo with `-R`, so it runs from any machine
-where `gh` is logged in:
+Register its public half with write access, in a browser and not with `gh`.
+Print it, and copy the one line:
 
 ```powershell
-gh repo deploy-key add $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy.pub `
-  -R jcouball/windows-dev-config -w -t "sophon: push certified tags"
+Get-Content $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy.pub
 ```
+
+On GitHub, open this repo's
+[Settings, Deploy keys](https://github.com/jcouball/windows-dev-config/settings/keys)
+and choose **Add deploy key**. Give it the title `sophon: push certified tags`,
+paste the line, tick **Allow write access**, and add it.
+
+**Why not `gh repo deploy-key add`.** GitHub deletes a deploy key along with
+the token that made it: "If the deploy key is created with an OAuth app token,
+revoking the token will also delete the deploy key"
+([REST API, deploy keys](https://docs.github.com/en/rest/deploy-keys/deploy-keys)).
+`gh`'s login is such a token. This key and rama's were first registered with
+`gh`, and both were found missing on 2026-12-02, the day after every `gh`
+token of the account was revoked. `record.ps1` stopped at its push check with
+`Permission denied (publickey)`. A key added in the browser belongs to no
+token. Listing and deleting keys with `gh` is safe, and each `gh` command in
+this section names the repo with `-R`, so it runs from any machine where `gh`
+is logged in.
 
 Add GitHub's host keys. They come from GitHub's API over https, so they are not
 taken on trust from the first ssh connection. `known_hosts` must not have a
@@ -1918,6 +1930,25 @@ chezmoi git -- push --dry-run origin HEAD:refs/tags/certified/push-check
 ```
 
 It prints ` * [new tag]         HEAD -> certified/push-check`.
+
+If it prints `Permission denied (publickey)` instead, GitHub refused what ssh
+offered. That has two ends, and the message is the same for both:
+
+- **The key file on sophon.** `core.sshCommand` names it. When the file is not
+  there, ssh prints `Warning: Identity file ... not accessible` on the line
+  above. When it is there, check that it is still the key GitHub has:
+  `ssh-keygen -y -f $env:USERPROFILE\.ssh\id_ed25519_windows_dev_config_deploy`
+  prints its public half.
+- **The key on GitHub.** Settings, Deploy keys has to list that public half,
+  with write access.
+  `gh repo deploy-key list -R jcouball/windows-dev-config` shows the same,
+  where `gh` is logged in. This is the end that was missing on 2026-12-02.
+
+`record.ps1` can stop with the same message, for the same two reasons. It does
+not run this check. After it has read the run's result and checked the commit,
+the trees and the chezmoi source, and before the checks on sophon, it tries
+the push it is about to make, as a dry run: the new tag, and `stable` with it
+when `stable` is to move.
 
 ### Replace the deploy key
 
