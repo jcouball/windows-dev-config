@@ -2378,6 +2378,10 @@ Windows runner: the `main` ruleset requires the job named "Static check". It
 reads the repository and applies nothing, and it knows nothing about what any
 script does.
 
+The branch also has to be up to date with `main`. When `main` has moved since
+the check ran, GitHub asks for the branch to be updated, and the check runs
+again on the result.
+
 | Step | What it looks at | What fails it |
 | --- | --- | --- |
 | render | every `*.tmpl`, with `chezmoi execute-template` | a template that does not render |
