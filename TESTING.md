@@ -7,7 +7,7 @@ each change, and the table at the end says which.
 Reaching sophon, scratch directories, long jobs and which processes may be
 stopped are covered by the owner's own agent instructions, not here.
 
-## Three kinds of test
+## Three kinds of test, and a check
 
 | Kind | What it finds | When |
 | --- | --- | --- |
@@ -16,6 +16,19 @@ stopped are covered by the owner's own agent instructions, not here.
 | Tests of logic, committed with the code | A wrong answer from parsing or decision code | A change that adds or changes such code. See [Logic](#logic) |
 
 A docs-only change needs none of them.
+
+Besides these, GitHub Actions runs the static check on every pull request,
+and it has to pass: every template renders, every script parses under
+Windows PowerShell 5.1, the shell scripts pass `bash -n` and shellcheck, and
+the data files parse. Run it first on sophon, from a scratch copy of the
+branch:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File src\.github\static-check.ps1
+```
+
+It is not one of the three kinds, because it says nothing about what a
+script does. "Static check" in the README says what it cannot find.
 
 A pull request does not need a certification run to merge: "Re-certify the
 rebuild" in the README says what needs one before it reaches `stable`, the
@@ -276,6 +289,7 @@ gave. Read it before changing the script, and run those cases again.
 | `recertify.ps1`, `recertify-step.ps1`, `recertify-checks.ps1` | #25; copying winget's logs out of the VM: #45 |
 | `recertify-checkpoint.ps1`, `recertify-vm.ps1`, the licence line in `recertify.ps1` | #38 |
 | `record.ps1` | `tests\record.tests.ps1` |
+| `.github\static-check.ps1` | `tests\static-check.tests.ps1` |
 | 15 `git_hooks_path`, `.githooks`, the hook checks | #36 |
 | 16 `tailscale`, the Tailscale checks | #37 |
 | 17 `ssh_agent`, the ssh-agent check, what the agent does with a key | #46 |

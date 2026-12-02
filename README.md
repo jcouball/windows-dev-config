@@ -45,6 +45,7 @@ they are cloned into. Issues that span more than one of them are filed there.
 - **Why it is the way it is**
   - [Ownership decisions](#ownership-decisions)
   - [Native JRuby development](#native-jruby-development)
+  - [Static check](#static-check) — what a pull request has to pass, and what that does not show
   - [Certification](#certification) — the defects only a clean machine found
   - [Secrets](#secrets)
   - [Deliberately not managed](#deliberately-not-managed)
@@ -939,7 +940,7 @@ A tightened check counts exactly as a changed script does, because the previous
 run passed a test that no longer exists.
 
 **What does not:** the README, `TESTING.md`, `CLAUDE.md` and the files under
-`tests`. A commit that changes only those can sit on `main` until the next run
+`tests` and `.github`. A commit that changes only those can sit on `main` until the next run
 takes it along. `recertify.ps1`, `recertify-step.ps1`, `recertify-checkpoint.ps1`,
 `recertify-vm.ps1` and `record.ps1` are
 files chezmoi writes, so a change to one is in the tree a run builds; each is
@@ -1275,6 +1276,8 @@ TESTING.md                            how a change is tested before it merges (i
 .gitattributes                        * text=auto eol=lf
 .githooks/pre-commit                  stops a commit on main or stable
 .githooks/pre-push                    stops a push to stable of a commit that was not certified
+.github/static-check.ps1              the static check: render, parse, lint and validate, applying nothing
+.github/workflows/continuous_integration.yml   runs it on every pull request
 winget-packages.json                  36 packages; read by script 01, never deployed
 administrators_authorized_keys        public keys for SSH; read by script 11, never deployed
 sshd_config                           sshd's config; copied to C:\ProgramData\ssh by script 11
@@ -2334,6 +2337,71 @@ against mise's Zulu 21 via the repo's own `mvnw.cmd`. WSL is not in this path.
 
 The pom pins `base.java.version 21`. There is no MRI dependency — JRuby
 bootstraps with its own `bin/jruby`.
+
+---
+
+## Static check
+
+Every pull request to `main` has to pass a check that GitHub Actions runs on a
+Windows runner: the `main` ruleset requires the job named "Static check". It
+reads the repository and applies nothing, and it knows nothing about what any
+script does.
+
+| Step | What it looks at | What fails it |
+| --- | --- | --- |
+| render | every `*.tmpl`, with `chezmoi execute-template` | a template that does not render |
+| parse | every `*.ps1`, the rendered ones included, with the parser of Windows PowerShell 5.1 | a syntax error, and pwsh 7 syntax such as `$a = $true ? 1 : 2` |
+| bash -n | every shell script: `*.sh`, and a file whose first line names `sh` or `bash` | a syntax error |
+| shellcheck | the same files | any finding, notes included |
+| validate | every `*.toml`, `*.json`, `*.yml` and `*.yaml`, the rendered ones included, by having chezmoi read it | a file that does not parse |
+
+Run it on sophon before pushing, from the checkout being changed:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\static-check.ps1
+```
+
+Started from pwsh it starts itself again under Windows PowerShell, because the
+parser has to be 5.1's: that is the PowerShell chezmoi starts every script
+with. It needs git, chezmoi and shellcheck on the `PATH` and stops if one is
+missing, so that a local run and the pull request's run check the same things;
+mise installs shellcheck. Rendering reads the machine it runs on, as scripts
+05 and 14 hash Windows Terminal's `settings.json`.
+
+The two runs can still differ in one way. sophon's shellcheck is the version
+pinned in mise's config, and the runner installs the newest release. When a
+new release adds a finding, the pull request's run fails first; raise the pin
+in the pull request that deals with it.
+
+An exception to a shellcheck finding is a `# shellcheck` comment beside the
+line, with its reason, as `dot_config/husky/init.sh` has.
+
+**It does not replace the re-certification.** A passing check says the files
+are well formed. It does not say a rebuild works: it applies nothing, and a
+GitHub runner is not a clean machine in any case, with pwsh 7, Git, Ruby,
+Visual Studio and an MSYS2 at `C:\msys64` already on it.
+[Re-certify the rebuild](#re-certify-the-rebuild) says what needs a run before
+it reaches `stable`, and a change that passes here needs it exactly as before.
+
+**It does not replace testing the change either.** Two things it cannot find:
+
+- **A pwsh 7 parameter on a command that 5.1 also has.**
+  `Get-Content x -AsByteStream` parses under 5.1 and fails only when it runs.
+  Script 14 was first written that way (#15). Running the script on sophon
+  under `powershell`, as `TESTING.md` says, is what finds it.
+- **Anything that is only wrong when it runs.**
+
+PSScriptAnalyzer's compatibility rules would find the first. They were left
+out because they also report code that works, and each such report would need
+an exception kept up by hand; #23 has the measurements. If a mistake of that
+kind reaches `main`, that is the case for adding them.
+
+**The pieces.** `.github\static-check.ps1` is the check.
+`.github\workflows\continuous_integration.yml` gets the newest release of
+chezmoi and of shellcheck and runs it, on pull requests to `main` and by hand
+(`gh workflow run "Continuous Integration" --ref <branch>`).
+`tests\static-check.tests.ps1` shows that each kind of mistake above makes the
+check fail, and that the known gap passes.
 
 ---
 

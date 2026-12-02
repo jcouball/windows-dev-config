@@ -1,0 +1,62 @@
+# The check a pull request has to pass before it merges. "Static check" in the
+# README says what it covers, and that it does not replace the
+# re-certification.
+#
+# The steps are in .github/static-check.ps1, so the same check can be run on
+# sophon before pushing. This file only gets the tools and runs it.
+#
+# The `main` ruleset names the job, "Static check", not the workflow. Another
+# job can be added here without touching the ruleset; renaming this one cannot.
+name: Continuous Integration
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-check:
+    name: Static check
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The newest release of each, as the machines get them: topgrade keeps
+      # chezmoi current on sophon. Put first on the PATH, ahead of whatever
+      # the runner image has.
+      - name: Install the newest chezmoi and shellcheck
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'tools'
+          foreach ($tool in @(
+              @{ Name = 'chezmoi';    Repo = 'twpayne/chezmoi';     Pattern = 'chezmoi_*_windows_amd64.zip' },
+              @{ Name = 'shellcheck'; Repo = 'koalaman/shellcheck'; Pattern = 'shellcheck-v*.zip' })) {
+            $folder = Join-Path $tools $tool.Name
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            gh release download --repo $tool.Repo --pattern $tool.Pattern --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $($tool.Name)." }
+            Get-ChildItem $folder -Filter *.zip | ForEach-Object {
+              Expand-Archive -LiteralPath $_.FullName -DestinationPath $folder -Force
+            }
+            if (-not (Test-Path (Join-Path $folder "$($tool.Name).exe"))) {
+              throw "$($tool.Name).exe is not in the archive."
+            }
+            $folder | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            & (Join-Path $folder "$($tool.Name).exe") --version
+          }
+
+      # Windows PowerShell, not pwsh: the script parses with the parser of the
+      # PowerShell that runs it, and chezmoi starts scripts with 5.1.
+      - name: Static check
+        shell: powershell
+        run: powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .github\static-check.ps1
