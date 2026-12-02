@@ -1,3 +1,4 @@
+# shellcheck shell=sh  # Sourced by husky's sh, so it has no first line to tell the shell by.
 # Sourced by husky before every git hook.
 #
 # Git hooks run under Git for Windows' sh.exe, which never sees the PowerShell
