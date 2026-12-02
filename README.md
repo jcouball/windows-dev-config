@@ -21,7 +21,7 @@ they are cloned into. Issues that span more than one of them are filed there.
 | Terminal | Windows Terminal (managed) · Warp (by hand) |
 | Fonts | MesloLGS NF for terminals · Fira Code for the VS Code editor |
 | Package manager | winget 1.29 |
-| Runtimes | mise, 8 tools |
+| Runtimes | mise, 9 tools |
 | WSL | 2.5.10 (Ubuntu 24.04.3, deliberately bare) |
 | Remote access | OpenSSH server, keys only, from the LAN and the tailnet |
 | Rebuild | **certified** on a clean VM |
@@ -1217,7 +1217,7 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All eight runtimes and tools** — actionlint, ant, go, java, node, python, ruby, rust. Pinned exactly; never swept. |
+| 3 | **mise** | **All nine runtimes and tools** — actionlint, ant, go, java, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
 | 4 | npm · uv · gem · cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
 | 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling — `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
@@ -1283,7 +1283,7 @@ dot_ssh/config                        ssh from sophon: a Host block for each oth
 dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
-dot_config/mise/config.toml           the eight pinned tools, and the hook that links a new Ruby
+dot_config/mise/config.toml           the nine pinned tools, and the hook that links a new Ruby
 AppData/Roaming/topgrade.toml         update policy - NOT dot_config, see below
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
