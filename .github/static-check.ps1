@@ -238,16 +238,30 @@ try {
     }
 
     # --- validate -------------------------------------------------------------
-    # chezmoi reads the file with the function for its kind, from a template
-    # written for it. The path is in a Go raw string, between backticks, so
-    # that a backslash in it stays a backslash.
+    # chezmoi reads a copy of the file with the function for its kind. The copy
+    # has a name of this script's own, in a folder of its own, and chezmoi is
+    # started in that folder with it as the source, so the template names the
+    # copy with no folder at all. Neither the file's name nor the checkout's
+    # is written into a template or onto the command line: a backtick in
+    # either ended the raw string the path used to be in.
+    #
+    # The text is not given to chezmoi on standard input, which would also
+    # keep the path out: started from a console whose code page is UTF-8, as
+    # a GitHub runner's is, .NET writes a byte-order mark ahead of it.
     $readers = @{ '.toml' = 'fromToml'; '.json' = 'fromJson'; '.yml' = 'fromYaml'; '.yaml' = 'fromYaml' }
-    $template = Join-Path $work 'validate.tmpl'
+    $bench = Join-Path $work 'validate'
+    New-Item -ItemType Directory -Path $bench | Out-Null
     foreach ($item in $toCheck) {
         $reader = $readers[[IO.Path]::GetExtension($item.Path).ToLowerInvariant()]
         if (-not $reader) { continue }
-        [IO.File]::WriteAllText($template, ('{{ include `' + $item.Path + '` | ' + $reader + ' | toJson }}'))
-        $result = Invoke-Tool $chezmoi @('execute-template', '--source', $Root, '--file', $template)
+        [IO.File]::Copy($item.Path, (Join-Path $bench 'input'), $true)
+        [IO.File]::WriteAllText((Join-Path $bench 'validate.tmpl'), ('{{ include "input" | ' + $reader + ' | toJson }}'))
+        Push-Location -LiteralPath $bench
+        try {
+            $result = Invoke-Tool $chezmoi @('execute-template', '--source', '.', '--file', 'validate.tmpl')
+        } finally {
+            Pop-Location
+        }
         if ($result.Code -ne 0) {
             Write-Fail 'validate' $item.Name $result.Text
         } else {
