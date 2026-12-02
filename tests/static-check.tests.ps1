@@ -156,6 +156,91 @@ try {
         'has space.ps1' "if (`$true) {`r`n" `
         1 'FAIL\s+parse\s+has space\.ps1'
 
+    # A backtick is a letter a file's name may have, and the one that ends a
+    # raw string in a template. It is made here, not typed, because it is
+    # also PowerShell's escape character.
+    $tick = [string][char]0x60
+    Test-Case 'a JSON file with a backtick in its name, and nothing wrong in it, passes' `
+        "valid${tick}name.json" '{ "a": 1 }' `
+        0 'ok\s+validate\s+valid.name\.json'
+
+    Test-Case 'a JSON file with a backtick in its name that does not parse fails' `
+        "broken${tick}name.json" '{ "a": }' `
+        1 'FAIL\s+validate\s+broken.name\.json'
+
+    # The file reaches chezmoi byte for byte: a TOML file whose text is not
+    # valid UTF-8 fails, where text written again in another encoding would
+    # pass. The byte 0xE9 alone is an e with an acute accent in the ANSI code
+    # page and is not UTF-8.
+    $ansiPath = Join-Path $clone 'ansi.toml'
+    [IO.File]::WriteAllBytes($ansiPath, [byte[]](0x61, 0x20, 0x3D, 0x20, 0x22, 0xE9, 0x22, 0x0A))
+    try {
+        $result = Invoke-Check
+    } finally {
+        Remove-Item -LiteralPath $ansiPath -Force
+    }
+    if ($result.Code -eq 1 -and $result.Text -match 'FAIL\s+validate\s+ansi\.toml') {
+        Write-Host 'ok    a TOML file that is not UTF-8 fails'
+    } else {
+        $script:failures++
+        Write-Host 'FAIL  a TOML file that is not UTF-8 fails'
+        Write-Host "        exit code $($result.Code)"
+    }
+
+    Test-Case 'a TOML file with a letter outside ASCII in its text, in UTF-8, passes' `
+        'accented-text.toml' ('a = "' + [string][char]0xE9 + '"' + "`n") `
+        0 'ok\s+validate\s+accented-text\.toml'
+
+    # With the console's code page set to UTF-8, which is what a GitHub runner
+    # has and an ssh session into sophon does not. .NET then writes a
+    # byte-order mark ahead of text it gives a program on standard input, and
+    # a check that fed chezmoi that way failed there and passed here. cmd
+    # sets the code page, for the console this test shares with it, so it is
+    # put back afterwards.
+    $codePage = [Console]::OutputEncoding.CodePage
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = & cmd.exe /c "chcp 65001 >NUL && powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$clone\.github\static-check.ps1`"" 2>&1 |
+            ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+    } finally {
+        & cmd.exe /c "chcp $codePage >NUL"
+        $ErrorActionPreference = $saved
+    }
+    if ($code -eq 0 -and (($lines -join "`n") -match '\b0 failed')) {
+        Write-Host 'ok    the checkout passes with the console in UTF-8'
+    } else {
+        $script:failures++
+        Write-Host 'FAIL  the checkout passes with the console in UTF-8'
+        Write-Host "        exit code $code"
+        foreach ($line in ($lines | Where-Object { $_ -match '^(FAIL|\s{10})' -or $_ -match 'failed' })) {
+            Write-Host "        | $line"
+        }
+    }
+
+    # The same letter in the name of the folder the checkout is in.
+    $oddClone = Join-Path (Join-Path $work "odd${tick}folder") 'src'
+    New-Item -ItemType Directory -Path (Split-Path $oddClone -Parent) | Out-Null
+    & git -c advice.detachedHead=false clone -q $Repository $oddClone
+    $savedClone = $clone
+    $clone = $oddClone
+    try {
+        $result = Invoke-Check
+    } finally {
+        $clone = $savedClone
+    }
+    if ($result.Code -eq 0 -and $result.Text -match '\b0 failed') {
+        Write-Host 'ok    a checkout in a folder with a backtick in its name passes'
+    } else {
+        $script:failures++
+        Write-Host 'FAIL  a checkout in a folder with a backtick in its name passes'
+        Write-Host "        exit code $($result.Code)"
+        foreach ($line in ($result.Text -split "`n" | Where-Object { $_ -match '^(FAIL|\s{10})' -or $_ -match 'failed' })) {
+            Write-Host "        | $line"
+        }
+    }
+
     # A tracked file deleted and not staged is still in git's list. It is
     # left out, and is not a failure.
     $gone = Join-Path $clone 'tests\openssh-server.tests.ps1'
