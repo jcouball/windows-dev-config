@@ -144,6 +144,33 @@ Test-Outcome 'the ssh-agent is running and starts with Windows' 'Running, Automa
     "$($service.Status), $($service.StartType)"
 } { param($found) $found -eq 'Running, Automatic' }
 
+# --- Rex (script 18) ---------------------------------------------------------
+
+# Whether a client can connect is not checked: that takes another machine and
+# a key for this one. These check what a connection needs here.
+$rexDir = Join-Path $env:ProgramFiles 'Rex Server'
+$rexExe = Join-Path $rexDir 'rex.exe'
+$rexSource = 'https://pkgs.superlogical.com/rex/winget'
+
+# One line, so a second rex.exe on PATH fails it. A client's ssh connection
+# runs whichever comes first. This shell's PATH is the machine's and the
+# user's as they are now, which is what a new ssh connection gets.
+Test-Outcome 'rex on PATH is the one in Program Files, and the only one' $rexExe {
+    (Get-Command rex -All -CommandType Application).Source
+} { param($found) $found -eq $rexExe }
+
+# `rex version` starts no server.
+Test-Outcome 'rex runs' 'a line "rex <version>"' {
+    & $rexExe version
+} { param($found) $found -match '(?m)^rex \d+\.\d+\.\d+' }
+
+# Explicit, so that only a command naming the source uses it, and
+# `winget upgrade --all` leaves Rex alone.
+Test-Outcome 'winget has the rex source, as an explicit one' "Arg: $rexSource, Explicit: true" {
+    $source = ((winget source export --name rex) -join "`n") | ConvertFrom-Json
+    "Arg: $($source.Arg), Explicit: $("$($source.Explicit)".ToLower())"
+} { param($found) $found -eq "Arg: $rexSource, Explicit: true" }
+
 # --- chezmoi ----------------------------------------------------------------
 
 # Always-run scripts are left out: script 15 is pending after every apply. The
