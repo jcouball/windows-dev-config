@@ -1019,7 +1019,10 @@ and the one an already-configured machine cannot test.
 
 The SSH checks stop at the server's configuration. A login needs an authorized
 private key, and none lives on the VM, so try one from an authorized machine
-against sophon after the next real apply.
+against sophon after the next real apply. The Rex checks stop short of a
+connection for the same reason: they check that `rex` is on `PATH` once, in
+`%ProgramFiles%\Rex Server`, that it runs, and that the winget source is
+there.
 
 **How it reaches the VM.** PowerShell Direct, which needs no network: the VM's
 firewall blocks ssh. That session has no desktop, and parts of the rebuild
@@ -1318,6 +1321,7 @@ dot_local/bin/recertify-checks.ps1.tmpl     the checks a rebuilt machine has to 
   run_after_15_git_hooks_path.ps1.tmpl             point the source's git at .githooks, on every apply
   run_onchange_after_16_tailscale.ps1              keep Tailscale connected with nobody signed in
   run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
+  run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
 ```
 
 Two scripts share the number `02` because they are one job: making PowerShell
@@ -1642,6 +1646,55 @@ login without a commit to record it.
 - **Use stored credentials.** Expect `gh` and Git Credential Manager to fail
   inside a session; [Small gotchas](#small-gotchas) has the reason and the
   workaround.
+
+### Rex
+
+[Rex](https://www.superlogical.com/rex/) is a terminal with a server behind
+it. The server holds the sessions, so a terminal opened on sophon from another
+machine keeps running when that machine disconnects or sleeps, and can be
+picked up again later. sophon has the server only. The clients are on the
+Macs; the Windows client is in alpha and is not installed.
+
+**Clients connect over ssh, and nothing else.** A client runs
+`rex -S ssh://sophon ...`, which logs in with the key and `Host` block the
+client already has and runs `rex` here. The server listens on no network
+port, so there is no firewall rule for it and nothing to add to
+[what limits a login](#an-admin-login-and-what-limits-it).
+
+**Script 18 installs it**, not the winget manifest. The package,
+`Superlogical.RexServer`, is in the publisher's own winget source, which has
+to be added first, and it comes as an MSI and as a zip under one id.
+`winget import` cannot say which, so the script runs `winget install` with
+`--installer-type msi`. The MSI installs for every account into
+`%ProgramFiles%\Rex Server` and puts that folder on the machine `PATH`,
+which is where a client's connection looks: Rex's client reports "rex was not
+found" when `rex` is not on the `PATH` an ssh session gets. A new connection
+gets the new `PATH` at once. One that was open before the installation keeps
+the old one, and an ssh client that shares connections (`ControlMaster`) can
+hold one open for minutes. `Update-WingetManifest` needs no exclusion for
+Rex: `winget export` leaves out a package from an explicit source.
+
+**No service.** The first connection starts a server for the account, and it
+runs until Windows shuts down, with or without sessions. After a restart the
+next connection starts it again, with nobody signed in. `rex server install`
+would make a Windows Service that starts at boot; it is not used, because it
+asks for the account's Windows password and keeps it with the service.
+
+**A Rex terminal is not elevated**, though the ssh session that started the
+server is. For work that needs administrator rights, use a plain ssh session.
+
+**Updating is by hand.** The source is added as explicit, so
+`winget upgrade --all`, which topgrade runs, neither asks it anything nor
+upgrades Rex. Stop the server first, from a shell on sophon, which ends every
+session on it: winget cannot replace the files of a running server.
+
+```powershell
+rex server stop
+winget upgrade --id Superlogical.RexServer --source rex
+```
+
+Rex keeps its state and logs in `%LOCALAPPDATA%\rex`, which the repo does not
+manage.
 
 ### Connecting from sophon to another machine
 
