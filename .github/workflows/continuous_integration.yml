@@ -31,7 +31,7 @@ jobs:
       # The newest release of each, as the machines get them: topgrade keeps
       # chezmoi current on sophon. Put first on the PATH, ahead of whatever
       # the runner image has.
-      - name: Install the newest chezmoi and shellcheck
+      - name: Install the newest chezmoi, shellcheck and lychee
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +40,8 @@ jobs:
           $tools = Join-Path $env:RUNNER_TEMP 'tools'
           foreach ($tool in @(
               @{ Name = 'chezmoi';    Repo = 'twpayne/chezmoi';     Pattern = 'chezmoi_*_windows_amd64.zip' },
-              @{ Name = 'shellcheck'; Repo = 'koalaman/shellcheck'; Pattern = 'shellcheck-v*.zip' })) {
+              @{ Name = 'shellcheck'; Repo = 'koalaman/shellcheck'; Pattern = 'shellcheck-v*.zip' },
+              @{ Name = 'lychee';     Repo = 'lycheeverse/lychee';  Pattern = 'lychee-x86_64-pc-windows-msvc.zip' })) {
             $folder = Join-Path $tools $tool.Name
             New-Item -ItemType Directory -Path $folder -Force | Out-Null
             gh release download --repo $tool.Repo --pattern $tool.Pattern --dir $folder
@@ -48,11 +49,12 @@ jobs:
             Get-ChildItem $folder -Filter *.zip | ForEach-Object {
               Expand-Archive -LiteralPath $_.FullName -DestinationPath $folder -Force
             }
-            if (-not (Test-Path (Join-Path $folder "$($tool.Name).exe"))) {
-              throw "$($tool.Name).exe is not in the archive."
-            }
-            $folder | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-            & (Join-Path $folder "$($tool.Name).exe") --version
+            # lychee's archive has a folder at the top, so the program is
+            # looked for below.
+            $exe = Get-ChildItem $folder -Recurse -Filter "$($tool.Name).exe" | Select-Object -First 1
+            if (-not $exe) { throw "$($tool.Name).exe is not in the archive." }
+            $exe.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            & $exe.FullName --version
           }
 
       # Windows PowerShell, not pwsh: the script parses with the parser of the

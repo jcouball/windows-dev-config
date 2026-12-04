@@ -19,9 +19,9 @@ A docs-only change needs none of them.
 
 Besides these, GitHub Actions runs the static check on every pull request,
 and it has to pass: every template renders, every script parses under
-Windows PowerShell 5.1, the shell scripts pass `bash -n` and shellcheck, and
-the data files parse. Run it first on sophon, from a scratch copy of the
-branch:
+Windows PowerShell 5.1, the shell scripts pass `bash -n` and shellcheck, the
+data files parse, and the links in the Markdown files lead somewhere. Run it
+first on sophon, from a scratch copy of the branch:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File src\.github\static-check.ps1

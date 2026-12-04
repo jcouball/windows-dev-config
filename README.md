@@ -1154,7 +1154,7 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All nine runtimes and tools:** actionlint, ant, go, java, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
+| 3 | **mise** | **All ten runtimes and tools:** actionlint, ant, go, java, lychee, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
 | 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
 | 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
@@ -1213,6 +1213,7 @@ TESTING.md                            how a change is tested before it merges (i
 .githooks/pre-commit                  stops a commit on main or stable
 .githooks/pre-push                    stops a push to stable of a commit that was not certified
 .github/static-check.ps1              the static check: render, parse, lint and validate, applying nothing
+.lychee.toml                          how the static check has lychee read links: offline, headings checked
 .github/workflows/continuous_integration.yml   runs it on every pull request
 winget-packages.json                  36 packages; read by script 01, never deployed
 administrators_authorized_keys        public keys for SSH; read by script 11, never deployed
@@ -1222,7 +1223,7 @@ dot_ssh/config                        ssh from sophon: a Host block for each oth
 dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
-dot_config/mise/config.toml           the nine pinned tools, and the hook that links a new Ruby
+dot_config/mise/config.toml           the ten pinned tools, and the hook that links a new Ruby
 AppData/Roaming/topgrade.toml         update policy - NOT dot_config, see below
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
@@ -2727,6 +2728,7 @@ again on the result.
 | bash -n | every shell script: `*.sh`, and a file whose first line names `sh` or `bash` | a syntax error |
 | shellcheck | the same files | any finding, notes included |
 | validate | every `*.toml`, `*.json`, `*.yml` and `*.yaml`, the rendered ones included, by having chezmoi read it | a file that does not parse |
+| links | every `*.md`, with [lychee](https://lychee.cli.rs), as `.lychee.toml` says | a link to a file that is not in the repo, or to a heading its file does not have |
 
 Run it on sophon before pushing, from the checkout being changed:
 
@@ -2736,15 +2738,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\static-check.ps1
 
 Started from pwsh it starts itself again under Windows PowerShell, because the
 parser has to be 5.1's, the PowerShell chezmoi starts every script
-with. It needs git, chezmoi and shellcheck on the `PATH` and stops if one is
-missing, so that a local run and the pull request's run check the same things;
-mise installs shellcheck. Rendering reads the machine it runs on, as scripts
-05 and 14 hash Windows Terminal's `settings.json`.
+with. It needs git, chezmoi, shellcheck and lychee on the `PATH` and stops if
+one is missing, so that a local run and the pull request's run check the same
+things; mise installs shellcheck and lychee. Rendering reads the machine it
+runs on, as scripts 05 and 14 hash Windows Terminal's `settings.json`.
 
-The two runs can still differ in one way. sophon's shellcheck is the version
-pinned in mise's config, and the runner installs the newest release. When a
-new release adds a finding, the pull request's run fails first; raise the pin
-in the pull request that deals with it.
+The two runs can still differ in one way. sophon's shellcheck and lychee are
+the versions pinned in mise's config, and the runner installs the newest
+release of each. When a new release adds a finding, the pull request's run
+fails first; raise the pin in the pull request that deals with it.
 
 An exception to a shellcheck finding is a `# shellcheck` comment beside the
 line, with its reason, as `dot_config/husky/init.sh` has.
@@ -2756,13 +2758,16 @@ Visual Studio and an MSYS2 at `C:\msys64` already on it.
 [Re-certify the rebuild](#re-certify-the-rebuild) says what needs a run before
 it reaches `stable`, and a change that passes here needs it exactly as before.
 
-**It does not replace testing the change either.** Two things it cannot find:
+**It does not replace testing the change either.** Three things it cannot find:
 
 - **A pwsh 7 parameter on a command that 5.1 also has.**
   `Get-Content x -AsByteStream` parses under 5.1 and fails only when it runs.
   Script 14 was first written that way (#15). Running the script on sophon
   under `powershell`, as `TESTING.md` says, is what finds it.
 - **Anything that is only wrong when it runs.**
+- **A broken link to another repo or to a web page.** The links step requests
+  no web address. Such a link fails for reasons no commit here causes, and a
+  check that fails on another site's bad day stops being read.
 
 PSScriptAnalyzer's compatibility rules would find the first. They were left
 out because they also report code that works, and each such report would need
@@ -2771,10 +2776,13 @@ kind reaches `main`, that is the case for adding them.
 
 **The pieces.** `.github\static-check.ps1` is the check.
 `.github\workflows\continuous_integration.yml` gets the newest release of
-chezmoi and of shellcheck and runs it, on pull requests to `main` and by hand
-(`gh workflow run "Continuous Integration" --ref <branch>`).
+chezmoi, of shellcheck and of lychee and runs it, on pull requests to `main`
+and by hand (`gh workflow run "Continuous Integration" --ref <branch>`).
 `tests\static-check.tests.ps1` shows that each kind of mistake above makes the
-check fail, and that the known gap passes.
+check fail, and that the known gap passes. `.lychee.toml` holds the settings
+of the links step. chezmoi does not apply a file or a directory in the source
+whose name begins with a dot, and `.chezmoiignore` names `tests`, so none of
+these reaches the home directory.
 
 ---
 

@@ -241,6 +241,51 @@ try {
         }
     }
 
+    Test-Case 'a link to a heading that is not there fails' `
+        'broken-anchor.md' "# Title`n`n[gone](#no-such-heading)`n" `
+        1 'FAIL\s+links\s+broken-anchor\.md'
+
+    Test-Case 'a link to a file that is not there fails' `
+        'broken-file-link.md' "# Title`n`n[gone](no-such-file.txt)`n" `
+        1 'FAIL\s+links\s+broken-file-link\.md'
+
+    Test-Case 'a link to a heading another file does not have fails' `
+        'broken-far-anchor.md' "# Title`n`n[gone](README.md#no-such-heading)`n" `
+        1 'FAIL\s+links\s+broken-far-anchor\.md'
+
+    # A heading with a dash in it, which GitHub turns into two hyphens. The
+    # dash is made here, not typed: Windows PowerShell reads this file in the
+    # ANSI code page.
+    $dash = [string][char]0x2014
+    Test-Case 'links that are good pass: a heading, another file''s heading, a file' `
+        'good-links.md' "# Title`n`n## A $dash b`n`n[one](#a--b) [two](README.md#contents) [three](sshd_config)`n" `
+        0 'ok\s+links\s+good-links\.md'
+
+    Test-Case 'a link is followed from the folder its file is in' `
+        'tests\links.md' "# Title`n`n[one](record.tests.ps1) [two](../README.md#contents)`n" `
+        0 'ok\s+links\s+tests/links\.md'
+
+    Test-Case 'a web address is not followed' `
+        'web-link.md' "# Title`n`n[gone](https://no-such-host.invalid/page#nothing)`n" `
+        0 'ok\s+links\s+web-link\.md'
+
+    # With every Markdown file gone there is nothing to check, and that
+    # fails: a check that read nothing must not pass.
+    $markdownFiles = @(& git -C $clone ls-files '*.md')
+    foreach ($file in $markdownFiles) { Remove-Item -LiteralPath (Join-Path $clone $file) -Force }
+    try {
+        $result = Invoke-Check
+    } finally {
+        & git -C $clone checkout -q -- .
+    }
+    if ($result.Code -eq 1 -and $result.Text -match 'FAIL\s+links\s+\*\.md') {
+        Write-Host 'ok    a checkout with no Markdown file fails'
+    } else {
+        $script:failures++
+        Write-Host 'FAIL  a checkout with no Markdown file fails'
+        Write-Host "        exit code $($result.Code)"
+    }
+
     # A tracked file deleted and not staged is still in git's list. It is
     # left out, and is not a failure.
     $gone = Join-Path $clone 'tests\openssh-server.tests.ps1'
