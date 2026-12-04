@@ -682,9 +682,9 @@ Script 15 is the one script that runs on every apply, so chezmoi always lists
 it as still to run. `.chezmoi.toml.tmpl` leaves such scripts out of
 `chezmoi status`, and the checks and `record.ps1` pass `--exclude=always`
 themselves, so neither depends on that setting. A machine whose chezmoi config
-was written before the setting existed shows ` R .chezmoiscripts/15_git_hooks_path.ps1`
-in a bare `chezmoi status` until the config is written again, which asks
-nothing:
+was written before the setting existed lists
+`.chezmoiscripts/15_git_hooks_path.ps1` with an `R` in a bare `chezmoi status`
+until the config is written again, which asks nothing:
 
 ```powershell
 chezmoi init
@@ -761,9 +761,10 @@ winget keeps for each command it ran in the VM, and each installer's log
 beside it. When a package was not installed, `apply.log` has the one line
 winget printed and these have the reason. They are copied from every run,
 about 7 MB, so a failed run's can be read against a good run's. winget names
-each file for the package and the time: `WinGet-<package id>.<version>-<time>.log`
-for an install, `WinGet-<time>.log` for the command as a whole. For a branch run made before a merge,
-put the verdict, the commit and the tree in the pull request.
+each file for the package and the time:
+`WinGet-<package id>.<version>-<time>.log` for an install, `WinGet-<time>.log`
+for the command as a whole. For a branch run made before a merge, put the
+verdict, the commit and the tree in the pull request.
 
 The VM is left running as the rebuild left it, to be looked at. The next run
 restores the checkpoint.
@@ -1154,7 +1155,7 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All ten runtimes and tools:** actionlint, ant, go, java, lychee, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
+| 3 | **mise** | **All eleven runtimes and tools:** actionlint, ant, go, java, lychee, markdownlint (an npm package, which mise installs by calling npm), node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
 | 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
 | 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
@@ -1214,6 +1215,7 @@ TESTING.md                            how a change is tested before it merges (i
 .githooks/pre-push                    stops a push to stable of a commit that was not certified
 .github/static-check.ps1              the static check: render, parse, lint and validate, applying nothing
 .lychee.toml                          how the static check has lychee read links: offline, headings checked
+.markdownlint.yml                     the rules the static check has markdownlint apply
 .github/workflows/continuous_integration.yml   runs it on every pull request
 winget-packages.json                  36 packages; read by script 01, never deployed
 administrators_authorized_keys        public keys for SSH; read by script 11, never deployed
@@ -1223,7 +1225,7 @@ dot_ssh/config                        ssh from sophon: a Host block for each oth
 dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
-dot_config/mise/config.toml           the ten pinned tools, and the hook that links a new Ruby
+dot_config/mise/config.toml           the eleven pinned tools, the setting that has mise call npm, and the hook that links a new Ruby
 AppData/Roaming/topgrade.toml         update policy - NOT dot_config, see below
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
@@ -1744,8 +1746,9 @@ that role.
    `UseKeychain` is for a Mac. Leave the line out elsewhere, where ssh stops
    at it with `Bad configuration option`. It is what lets `ssh` read the
    passphrase back from the Keychain after a reboot; without it, anything
-   non-interactive stops at a prompt it cannot answer. `ControlMaster` keeps one connection open for ten minutes,
-   so a caller issuing dozens of short commands pays for the handshake once.
+   non-interactive stops at a prompt it cannot answer. `ControlMaster` keeps
+   one connection open for ten minutes, so a caller issuing dozens of short
+   commands pays for the handshake once.
    `accept-new` records sophon's host key on the first connection and refuses
    one that changes later. After a rebuild of sophon, delete its old line with
    `ssh-keygen -R sophon`. `WarnWeakCrypto no-pq-kex` is for
@@ -2095,8 +2098,9 @@ for syntax and `sshd -T` for passwords off and keys from the managed file,
 copies it into place when the server's copy differs, and restarts sshd so the
 new file is the one new connections get. Open sessions, including one running
 the apply, are not ended by the restart. Each has its own `sshd.exe`, which
-keeps the config and shell it started with until it closes. A file that fails a check never reaches the
-server, which keeps running the file it was last locked with, the one
+keeps the config and shell it started with until it closes. A file that fails
+a check never reaches the server, which keeps running the file it was last
+locked with, the one
 `sshd_config.applied` records. An edit made directly in
 `C:\ProgramData\ssh\sshd_config` lasts until the next elevated apply.
 
@@ -2267,7 +2271,7 @@ $env:GIT_TERMINAL_PROMPT = 0
 chezmoi git -- push --dry-run origin HEAD:refs/tags/certified/push-check
 ```
 
-It prints ` * [new tag]         HEAD -> certified/push-check`.
+It prints a line that ends `[new tag]         HEAD -> certified/push-check`.
 
 If it prints `Permission denied (publickey)` instead, GitHub refused what ssh
 offered. That has two ends, and the message is the same for both:
@@ -2629,7 +2633,7 @@ font. So the fonts take the route of any file winget cannot supply:
 2. Script 13 registers each file under
    `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts`. A file in the
    folder is not a font until it has a value there. The value's name is the
-   font's name followed by ` (TrueType)`, and its data is the file's path.
+   font's name, a space and `(TrueType)`, and its data is the file's path.
 3. Script 14 sets `profiles.defaults.font.face` in Windows Terminal's
    `settings.json`. chezmoi starts it with Windows PowerShell 5.1 like every
    script, and it starts itself again under the pwsh 7 in `~/.local/opt`,
@@ -2729,6 +2733,7 @@ again on the result.
 | shellcheck | the same files | any finding, notes included |
 | validate | every `*.toml`, `*.json`, `*.yml` and `*.yaml`, the rendered ones included, by having chezmoi read it | a file that does not parse |
 | links | every `*.md`, with [lychee](https://lychee.cli.rs), as `.lychee.toml` says | a link to a file that is not in the repo, or to a heading its file does not have |
+| markdown | every `*.md` but the agent files, with [markdownlint](https://github.com/DavidAnson/markdownlint), as `.markdownlint.yml` says | any finding: a line over 90 characters outside a table or a code block, a code block with no language, a heading level skipped, and the rest of its rules |
 
 Run it on sophon before pushing, from the checkout being changed:
 
@@ -2738,18 +2743,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\static-check.ps1
 
 Started from pwsh it starts itself again under Windows PowerShell, because the
 parser has to be 5.1's, the PowerShell chezmoi starts every script
-with. It needs git, chezmoi, shellcheck and lychee on the `PATH` and stops if
-one is missing, so that a local run and the pull request's run check the same
-things; mise installs shellcheck and lychee. Rendering reads the machine it
-runs on, as scripts 05 and 14 hash Windows Terminal's `settings.json`.
+with. It needs git, chezmoi, shellcheck, lychee and markdownlint on the `PATH`
+and stops if one is missing, so that a local run and the pull request's run
+check the same things; mise installs shellcheck, lychee and markdownlint.
+Rendering reads the machine it runs on, as scripts 05 and 14 hash Windows
+Terminal's `settings.json`.
 
-The two runs can still differ in one way. sophon's shellcheck and lychee are
-the versions pinned in mise's config, and the runner installs the newest
-release of each. When a new release adds a finding, the pull request's run
-fails first; raise the pin in the pull request that deals with it.
+The two runs can still differ in one way. sophon's shellcheck, lychee and
+markdownlint are the versions pinned in mise's config, and the runner installs
+the newest release of each. When a new release adds a finding, the pull
+request's run fails first; raise the pin in the pull request that deals with
+it.
 
 An exception to a shellcheck finding is a `# shellcheck` comment beside the
 line, with its reason, as `dot_config/husky/init.sh` has.
+
+The markdown step leaves out the agent files: any `CLAUDE.md`, and everything
+under `dot_claude`. They are copied between the config repos or written by a
+tool, and their layout is not this repo's to change. Their links are still
+checked.
 
 **It does not replace the re-certification.** A passing check says the files
 are well formed. It does not say a rebuild works. It applies nothing, and a
@@ -2776,13 +2788,15 @@ kind reaches `main`, that is the case for adding them.
 
 **The pieces.** `.github\static-check.ps1` is the check.
 `.github\workflows\continuous_integration.yml` gets the newest release of
-chezmoi, of shellcheck and of lychee and runs it, on pull requests to `main`
-and by hand (`gh workflow run "Continuous Integration" --ref <branch>`).
+chezmoi, of shellcheck, of lychee and of markdownlint and runs it, on pull
+requests to `main` and by hand
+(`gh workflow run "Continuous Integration" --ref <branch>`).
 `tests\static-check.tests.ps1` shows that each kind of mistake above makes the
-check fail, and that the known gap passes. `.lychee.toml` holds the settings
-of the links step. chezmoi does not apply a file or a directory in the source
-whose name begins with a dot, and `.chezmoiignore` names `tests`, so none of
-these reaches the home directory.
+check fail, and that the known gap passes. `.lychee.toml` and
+`.markdownlint.yml` hold the settings of the two Markdown steps. chezmoi does
+not apply a file or a directory in the source whose name begins with a dot,
+and `.chezmoiignore` names `tests`, so none of these reaches the home
+directory.
 
 ---
 

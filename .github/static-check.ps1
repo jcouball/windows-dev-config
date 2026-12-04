@@ -17,6 +17,10 @@
 #             in this repository, and a link to a heading, in the same file
 #             or another. A web address, another repository included, is not
 #             followed.
+#   markdown  every *.md but the agent files, with markdownlint, as
+#             .markdownlint.yml says. The agent files are any CLAUDE.md and
+#             everything under dot_claude: they are copied between the config
+#             repositories or written by a tool.
 #
 # It applies nothing and changes nothing outside a folder of its own under the
 # temporary directory, which it removes. Rendering reads this machine: scripts
@@ -30,10 +34,10 @@
 #
 # GitHub Actions runs this on every pull request
 # (.github\workflows\continuous_integration.yml). It needs git, chezmoi,
-# shellcheck and lychee on the PATH, and stops if one is missing: a step that
-# is left out where its tool is not installed lets a local run pass that the
-# pull request's run then fails. mise installs shellcheck and lychee on
-# sophon.
+# shellcheck, lychee and markdownlint on the PATH, and stops if one is
+# missing: a step that is left out where its tool is not installed lets a
+# local run pass that the pull request's run then fails. mise installs
+# shellcheck, lychee and markdownlint on sophon.
 #
 # Each file prints "ok" or "FAIL". The exit code is 1 if anything failed.
 
@@ -90,9 +94,11 @@ function Invoke-Tool([string]$Exe, [string[]]$Arguments) {
     [pscustomobject]@{ Code = $code; Text = ($lines -join "`n") }
 }
 
+# A program with an extension: npm puts a shell script named `markdownlint`
+# beside `markdownlint.cmd`, and Windows cannot start the first.
 function Find-Tool([string]$Name) {
     $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
+        Where-Object { $_.Extension } | Select-Object -First 1
     if ($command) { $command.Source } else { $null }
 }
 
@@ -122,6 +128,7 @@ function Find-MiseTool([string]$Name) {
 }
 $shellcheck = Find-MiseTool 'shellcheck'
 $lychee = Find-MiseTool 'lychee'
+$markdownlint = Find-MiseTool 'markdownlint'
 
 # Git's own bash. `bash` on the PATH is not it on sophon: that one is the WSL
 # launcher. Git says where it keeps its programs, a few folders below its
@@ -302,6 +309,17 @@ try {
     }
     if ($markdown.Count -eq 0) {
         Write-Fail 'links' '*.md' 'git lists no Markdown file, so no link was checked.'
+    }
+
+    # --- markdown -------------------------------------------------------------
+    foreach ($item in $markdown) {
+        if ($item.Name -match '(^|/)CLAUDE\.md$|^dot_claude/') { continue }
+        $result = Invoke-Tool $markdownlint @('--config', (Join-Path $Root '.markdownlint.yml'), $item.Path)
+        if ($result.Code -eq 0) {
+            Write-Ok 'markdown' $item.Name
+        } else {
+            Write-Fail 'markdown' $item.Name $result.Text.Replace("$Root\", '')
+        }
     }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
