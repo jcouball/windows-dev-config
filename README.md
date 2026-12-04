@@ -2987,7 +2987,9 @@ this repo is public.
 
 ## Deliberately not managed
 
-- **Secrets and keys.** 1Password holds them; `op` reads them at render time.
+- **Secrets and keys.** 1Password holds them, and nothing in this repo reads
+  it: the keys are made or copied by hand. [Secrets](#secrets) says how a
+  secret would be handled if a file needed one.
 - **VS Code extensions.** Settings Sync owns these. Running Sync *and* a managed
   list produces conflicts with no arbiter.
 - **Warp's settings** — not by choice. Warp keeps them in
@@ -3021,8 +3023,6 @@ this repo is public.
   by-hand, per-machine secret like any other; see [Small gotchas](#small-gotchas).
   The one that exists is the [deploy key](#deploy-key).
 - **Brother PowerENGAGE and the Google Gemini PWA.** Accepted exceptions.
-- **Anything you'd reinstall in under a minute.** This repo is for what is
-  painful to reconstruct, not an inventory.
 
 ---
 
