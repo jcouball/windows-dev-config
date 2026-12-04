@@ -5,9 +5,9 @@ development. Managed with [chezmoi](https://chezmoi.io).
 
 Companion to [jcouball/mac-dev-config](https://github.com/jcouball/mac-dev-config) (macOS)
 and [jcouball/ubuntu-dev-config](https://github.com/jcouball/ubuntu-dev-config) (Ubuntu).
-This repo is scoped to one machine deliberately: no OS templating, every file is
-simply the file. The cost is that `.gitconfig`, `.tool-versions` and
-`topgrade.toml` now exist in two repos and will drift; the benefit is that
+This repo is scoped to one machine deliberately. It has no OS templating, so
+every file is the file. The cost is that `.gitconfig`, `.tool-versions` and
+`topgrade.toml` now exist in two repos and will drift. The benefit is that
 nothing here needs a conditional.
 
 The three are worked on together in
@@ -16,23 +16,23 @@ they are cloned into. Issues that span more than one of them are filed there.
 
 | | |
 | --- | --- |
-| Host | sophon — Windows 11 Pro, build 26200 |
+| Host | sophon, Windows 11 Pro, build 26200 |
 | Shell | PowerShell 7 (`pwsh`) |
-| Terminal | Windows Terminal (managed) · Warp (by hand) |
-| Fonts | MesloLGS NF for terminals · Fira Code for the VS Code editor |
+| Terminal | Windows Terminal (managed), Warp (by hand) |
+| Fonts | MesloLGS NF for terminals, Fira Code for the VS Code editor |
 | Package manager | winget 1.29 |
 | Runtimes | mise, 9 tools |
 | WSL | 2.5.10 (Ubuntu 24.04.3, deliberately bare) |
 | Remote access | OpenSSH server, keys only, from the LAN and the tailnet |
-| Rebuild | **certified** on a clean VM |
+| Rebuild | certified on a clean VM |
 
 ---
 
 ## Contents
 
 - **Do something**
-  - [Rebuild from nothing](#rebuild-from-nothing) — the emergency procedure
-  - [Playbooks](#playbooks) — everyday tasks, grouped by the layer that owns them
+  - [Rebuild from nothing](#rebuild-from-nothing): the emergency procedure
+  - [Playbooks](#playbooks): everyday tasks, grouped by the layer that owns them
     - [Layer 2 — applications and core tools](#layer-2--applications-and-core-tools)
       - [Install an application](#install-an-application)
       - [Uninstall an application](#uninstall-an-application)
@@ -66,8 +66,8 @@ they are cloned into. Issues that span more than one of them are filed there.
       - [Making a new checkpoint](#making-a-new-checkpoint)
 - **Understand it**
   - [System tools vs project runtimes](#system-tools-vs-project-runtimes)
-  - [The stack](#the-stack) — the layers, and who owns what
-  - [Repository layout](#repository-layout) — every file, and two path traps
+  - [The stack](#the-stack): the layers, and who owns what
+  - [Repository layout](#repository-layout): every file, and two path traps
   - [Which shell](#which-shell)
   - [Remote access over SSH](#remote-access-over-ssh)
     - [Windows' own server, set up by a script](#windows-own-server-set-up-by-a-script)
@@ -83,14 +83,16 @@ they are cloned into. Issues that span more than one of them are filed there.
     - [Change the primary development machine](#change-the-primary-development-machine)
     - [Change sshd's settings](#change-sshds-settings)
     - [Bump sshd's pwsh](#bump-sshds-pwsh)
-  - [Deploy key](#deploy-key) — how a push from an ssh session authenticates
-  - [Recreating this repo from scratch](#recreating-this-repo-from-scratch) — not the machine
+  - [Deploy key](#deploy-key): how a push from an ssh session authenticates
+  - [Recreating this repo from scratch](#recreating-this-repo-from-scratch):
+    not the machine
   - [How often to run what](#how-often-to-run-what)
 - **Why it is the way it is**
   - [Ownership decisions](#ownership-decisions)
   - [Native JRuby development](#native-jruby-development)
-  - [Static check](#static-check) — what a pull request has to pass, and what that does not show
-  - [Certification](#certification) — the defects only a clean machine found
+  - [Static check](#static-check): what a pull request has to pass, and what
+    that does not show
+  - [Certification](#certification): the defects only a clean machine found
   - [Secrets](#secrets)
   - [Deliberately not managed](#deliberately-not-managed)
   - [Small gotchas](#small-gotchas)
@@ -99,8 +101,8 @@ they are cloned into. Issues that span more than one of them are filed there.
 
 ## Rebuild from nothing
 
-**The emergency procedure.** Neither detail below is optional — both were found
-the hard way on a clean VM, and without them the very first step fails.
+**The emergency procedure.** Neither detail below is optional. Both were found
+the hard way on a clean VM, and without them the first step fails.
 
 ```powershell
 # normal terminal
@@ -133,7 +135,7 @@ updates in its first hour, and Windows will not add a capability while one is
 going in. The cure is the same, and the script's warning gives it. Let Windows
 Update finish, restart, and run `chezmoi apply` from a new elevated terminal.
 
-This path is **certified** — run end to end on a clean Windows 11 Enterprise
+This path is certified. It was run end to end on a clean Windows 11 Enterprise
 25H2 VM as a different user. See [Certification](#certification) for what that
 found.
 
@@ -146,13 +148,13 @@ Afterwards, by hand:
   `chezmoi status` lists it until one more apply, which finds nothing to do.
 - If Windows Terminal or VS Code does not show `MesloLGS NF` or `Fira Code`
   after the first apply, restart the application. If it still does not, sign
-  out of Windows and back in: Windows loads a user's fonts at sign-in.
+  out of Windows and back in, because Windows loads a user's fonts at sign-in.
 - Warp if you want it, and Warp's own settings, which cannot be versioned. Set
   Terminal font to `MesloLGS NF` under Settings, Appearance, Text. Warp keeps
   that setting on the device and does not sync it, so a rebuilt machine starts
   with Warp's default font.
 - Sign in to Telegram: scan its QR code from the phone app.
-- Sign in to Tailscale, so sophon can be reached from outside the LAN: see
+- Sign in to Tailscale, so sophon can be reached from outside the LAN. See
   [Tailscale](#tailscale).
 - Mark the LAN Private, or the firewall blocks SSH. Script 11 warns when no
   network is. In an elevated terminal, with the LAN adapter's name (`Ethernet`
@@ -167,7 +169,7 @@ Afterwards, by hand:
 
 ## Playbooks
 
-The rule underlying all of them: **the repo must never lag the machine.**
+One rule underlies all of them. **The repo must never lag the machine.**
 Whenever you install, remove or re-pin something, the corresponding file goes
 back into the repo in the same sitting.
 
@@ -182,10 +184,11 @@ Update-WingetManifest
 ```
 
 `Update-WingetManifest` is a function in the managed PowerShell profile. It
-rewrites `winget-packages.json` from what is actually installed and strips the
-deliberate exclusions, which `winget export` keeps re-adding. Currently
-excluded: **`Warp.Warp`**, whose installer takes an extraordinarily long time and
-opens a welcome window mid-provisioning. Install it by hand when wanted.
+rewrites `winget-packages.json` from what is installed and strips the
+deliberate exclusions, which `winget export` keeps re-adding. There are two.
+`Warp.Warp` has an installer that takes a very long time and opens a welcome
+window in the middle of provisioning, so install it by hand when wanted.
+`Microsoft.Outlook` is the new Outlook, which Windows installs itself.
 
 **A portable package also goes in script 01's list.** A portable package is
 one winget unpacks into `%LOCALAPPDATA%\Microsoft\WinGet\Packages`, with no
@@ -234,8 +237,8 @@ Update-WingetManifest
 # then commit it on a branch and open a pull request: see "Main and stable"
 ```
 
-The manifest has **no cleanup semantics**. Deleting a line never uninstalls
-anything; it only stops a rebuild reinstalling it.
+The manifest has no cleanup semantics. Deleting a line never uninstalls
+anything. It only stops a rebuild reinstalling it.
 
 #### Hold a version back
 
@@ -259,10 +262,10 @@ chezmoi re-add ~/.config/mise/config.toml
 # then commit it on a branch and open a pull request: see "Main and stable"
 ```
 
-`mise use -g` rewrites `config.toml`, so that file must go back to the repo — it
+`mise use -g` rewrites `config.toml`, so that file must go back to the repo. It
 is the declaration a rebuild replays.
 
-A **Ruby** bump needs no toolchain work. mise's postinstall hook links the new
+A Ruby bump needs no toolchain work. mise's postinstall hook links the new
 Ruby to the shared toolchain for its gcc version as soon as it is installed, and
 nothing is downloaded unless the new Ruby was built with a gcc major that has no
 toolchain yet. The hook warns when that happens; see
@@ -325,8 +328,8 @@ each gcc, and take a day on which the major you want was the newest:
     ForEach-Object { $_.Line -replace '<[^>]+>', '' }
 ```
 
-The last day before the next major appeared is the usual choice: it has that
-major's final build and the libraries of the same period. Check the same
+The last day before the next major appeared is the usual choice, because it has
+that major's final build and the libraries of the same period. Check the same
 listing for anything else that changed just before the day you pick. The
 gcc 16 date stops one day short of OpenSSL 4 for that reason.
 
@@ -398,7 +401,7 @@ gh release upload ruby-toolchain-sets --repo jcouball/windows-dev-config "$HOME\
 
 The first command writes a `.tar` for every set in the cache and copies the
 base archive. The second lists what the release already has. Upload only the
-files it lacks: `gh release upload` refuses a name that is already there, and
+files it lacks. `gh release upload` refuses a name that is already there, and
 that is the point, since a file in the release is never replaced. A changed
 `msys2Base` pin means a new base archive to upload as well. Delete
 `~\toolchain-sets` afterwards.
@@ -498,7 +501,7 @@ mise use node@26.5.0
 mise install
 ```
 
-No `-g`. That file belongs to the *project's* repo, never to windows-dev-config.
+No `-g`. That file belongs to the project's repo, never to windows-dev-config.
 
 #### Retire a runtime
 
@@ -517,7 +520,7 @@ npm i -g prettier markdownlint-cli
 uv tool install yamllint
 ```
 
-These live *inside* the runtime mise installed, so re-pinning that runtime loses
+These live inside the runtime mise installed, so re-pinning that runtime loses
 them. Record anything you would miss in `~/.default-npm-packages`.
 
 #### Install a VS Code extension
@@ -527,13 +530,13 @@ code --install-extension <publisher.name>
 code --list-extensions
 ```
 
-**Settings Sync owns these** — install normally and it propagates to the Mac.
-Do *not* also keep an extension list here; running both produces conflicts with
-no arbiter.
+**Settings Sync owns these.** Install normally and it propagates to the Mac.
+Do not also keep an extension list here, because running both produces
+conflicts with no arbiter.
 
 #### Install a tool neither manager has
 
-Do **not** hand-extract to `C:\Tools` — that is how Ant became invisible to every
+Do not hand-extract to `C:\Tools`. That is how Ant became invisible to every
 inventory and was nearly deleted as vestigial. Use a chezmoi external:
 
 ```toml
@@ -561,7 +564,7 @@ chezmoi add ~/.gitconfig
 # then commit it on a branch and open a pull request: see "Main and stable"
 ```
 
-Never a path inside OneDrive or any synced folder — use a stub that sources an
+Never a path inside OneDrive or any synced folder. Use a stub that sources an
 unsynced file instead.
 
 #### Stop managing a file
@@ -571,7 +574,7 @@ chezmoi forget ~/.some-file
 ```
 
 `forget` drops it from the repo and leaves your copy alone. `destroy` deletes
-both — be sure.
+both, so be sure.
 
 #### Update everything
 
@@ -604,8 +607,8 @@ certification.
 | `main` | every merged change, certified or not | a pull request |
 | `stable` | the last commit that was certified | `record.ps1`, and nothing else |
 
-`main` is often ahead of `stable`, and that is the normal state, not a fault:
-several changes can merge and be certified together.
+`main` is often ahead of `stable`, and that is the normal state, not a fault.
+Several changes can merge and be certified together.
 
 ```powershell
 chezmoi git -- fetch origin
@@ -614,11 +617,11 @@ chezmoi git -- log --oneline origin/stable..origin/main    # merged, not yet cer
 
 sophon's own chezmoi source follows `main`, not `stable`. It is the one machine
 this repo configures, so it is where the configuration is changed, and the
-second half of a certification is the checks passing on it: it has to take a
+second half of a certification is the checks passing on it, so it has to take a
 commit before the commit can be certified. `stable` is for
 [Rebuild from nothing](#rebuild-from-nothing).
 
-A sophon that has just been rebuilt is the exception: its source is on
+A sophon that has just been rebuilt is the exception. Its source is on
 `stable`, which is what the rebuild cloned. `chezmoi update` there keeps
 following `stable`, and `record.ps1` stops on a source that follows `stable`
 and says so. Put the source on `main` before certifying or changing anything:
@@ -647,7 +650,7 @@ the machine agree and `chezmoi status` is empty.
 
 A ruleset stops `stable` being deleted or moved backwards. Nothing on GitHub
 can check that a commit pushed to it was certified. `record.ps1` is what keeps
-that true: it moves `stable` only to a commit it has just tagged, in the same
+that true. It moves `stable` only to a commit it has just tagged, in the same
 push as the tag.
 
 mac-dev-config has two machines and so two roles, one following `stable`. Its
@@ -658,8 +661,8 @@ README describes them.
 That leaves one accident GitHub accepts: a commit made in a source that has
 `stable` checked out, as a sophon that has just been rebuilt does, and then
 pushed. Two git hooks in `.githooks/` stop it in the clone. They are the same
-two as in mac-dev-config, in POSIX `sh`: Git for Windows runs a hook with its
-own `sh.exe`, whatever shell started git.
+two as in mac-dev-config, in POSIX `sh`, because Git for Windows runs a hook
+with its own `sh.exe`, whatever shell started git.
 
 | Hook | Stops | Lets through |
 | --- | --- | --- |
@@ -693,7 +696,7 @@ clone, and `--no-verify` skips it. The rulesets are the control.
 ### Re-certify the rebuild
 
 A pull request does not need a certification run to merge. It needs review, and
-whatever shows the change itself works: `TESTING.md` says how to test a change
+whatever shows the change itself works. `TESTING.md` says how to test a change
 on sophon without changing the machine. The pull request says what was done.
 
 Certify `main` when there is something on it that a rebuild should get, with
@@ -722,8 +725,8 @@ changes one at a time with `-Branch`.
 **To try one change in the VM before it merges**, name its branch. At an hour
 a run, this is for a new provisioning script or a change to the rebuild's own
 commands, where a clean machine finds what nothing else does. Run it once,
-after review, on the commit that will merge: a new commit on the branch means
-a new run.
+after review, on the commit that will merge, because a new commit on the branch
+means a new run.
 
 One command, on sophon, elevated: from an elevated terminal, or over ssh, where
 the session is elevated already.
@@ -775,15 +778,15 @@ pwsh -File "$HOME\.local\bin\recertify-checks.ps1"
 ```
 
 Two of the checks are not read-only. One runs `ruby-toolchains.ps1 -LinkOnly`,
-as mise's hook does, which makes again any Ruby link it finds wrong: on a
+as mise's hook does, which makes again any Ruby link it finds wrong. On a
 machine with a bad link, running the checks repairs it. The other builds a gem
 into a temporary folder and deletes the folder.
 
-Two of them deserve a word. Script 09 is a designed no-op on a clean VM: its
-check confirms nothing crept in, not that anything was deleted. Script 10's
-check is the interesting one there: it proves the Warp veto is **pre-seeded
-before Warp is ever installed**, which is the scenario the script exists for
-and the one an already-configured machine cannot test.
+Two of them need explaining. Script 09 is a designed no-op on a clean VM, so
+its check confirms nothing crept in, not that anything was deleted. Script 10's
+check proves the Warp veto is pre-seeded before Warp is ever installed, which
+is the scenario the script exists for and the one an already-configured
+machine cannot test.
 
 The SSH checks stop at the server's configuration. A login needs an authorized
 private key, and none lives on the VM, so try one from an authorized machine
@@ -792,8 +795,8 @@ connection for the same reason: they check that `rex` is on `PATH` once, in
 `%ProgramFiles%\Rex Server`, that it runs, and that the winget source is
 there.
 
-**How it reaches the VM.** PowerShell Direct, which needs no network: the VM's
-firewall blocks ssh. That session has no desktop, and parts of the rebuild
+**How it reaches the VM.** By PowerShell Direct, which needs no network. The
+VM's firewall blocks ssh. That session has no desktop, and parts of the rebuild
 need one, so it is used only to start each step and read its log. The step
 itself runs as a scheduled task in the desktop session of the signed-in user,
 which is why the checkpoint has to be taken while signed in.
@@ -853,7 +856,7 @@ It needs no password, so it can be run over ssh. The two checks that are not
 read-only, described below, run on sophon as part of it.
 
 It then shows the tag, creates it on the commit, and pushes the tag and
-`stable` together: both arrive or neither does. The push uses the
+`stable` together, so both arrive or neither does. The push uses the
 [deploy key](#deploy-key). It certifies the tip of `main` unless `-Commit`
 names another commit. An older commit recorded with `-Commit` gets its tag and
 leaves `stable` where it is. If the trees differ, certify `main` and record
@@ -888,7 +891,7 @@ Tree:         <the tree of the commit>
 
 A tag that exists always means both halves: the rebuild in the VM, and the
 checks on sophon with the same commit applied. `Machine` and `Host` say what
-each half ran on. They are not the same Windows: the VM is an evaluation copy
+each half ran on. They are not the same Windows. The VM is an evaluation copy
 of the Enterprise edition, on whatever build its checkpoint has, and sophon is
 Windows 11 Pro.
 
@@ -917,9 +920,9 @@ Restore-VMCheckpoint -VMName sophon-cert -Name 'clean-windows' -Confirm:$false
 vmconnect.exe localhost sophon-cert
 ```
 
-In the VM, run the [rebuild](#rebuild-from-nothing) **unmodified** — the point
-is to test what this README says, not a convenient variant. Both of its steps:
-install chezmoi in an ordinary terminal, then in a new elevated one:
+In the VM, run the [rebuild](#rebuild-from-nothing) **unmodified**. The point
+is to test what this README says, not a convenient variant. Do both of its
+steps: install chezmoi in an ordinary terminal, then in a new elevated one:
 
 ```powershell
 Start-Transcript -Path "$HOME\bootstrap.log"
@@ -927,8 +930,8 @@ chezmoi init --apply --branch main jcouball/windows-dev-config
 Stop-Transcript
 ```
 
-`--branch main`, where the README's rebuild says `stable`: a certification
-builds what is about to be certified.
+`--branch main`, where the README's rebuild says `stable`, because a
+certification builds what is about to be certified.
 
 The transcript is not the whole log. Windows PowerShell does not record what
 chezmoi's scripts write to the console, so `bootstrap.log` holds the start and
@@ -944,9 +947,9 @@ pwsh -File "$HOME\.local\bin\recertify-checks.ps1" -OutFile "$HOME\checks.json" 
 ```
 
 Copy the logs out of the VM before reverting it. Run these on sophon, not in
-the VM, in an elevated terminal, and one line at a time: the second line asks
-for `certuser`'s password, and a line pasted after it is typed into that
-prompt.
+the VM, in an elevated terminal, and one line at a time, because the second
+line asks for `certuser`'s password, and a line pasted after it is typed into
+that prompt.
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\cert" | Out-Null
@@ -961,14 +964,14 @@ See [Certification](#certification) for why this exists and what it found.
 
 Hyper-V, Generation 2, 8 GB / 4 vCPU / 80 GB dynamic. Windows 11 requires TPM
 2.0, so `Set-VMKeyProtector -NewLocalKeyProtector` must run **before**
-`Enable-VMTPM`. Secure Boot uses the `MicrosoftWindows` template. Standard
-checkpoints (they capture memory, so a revert restores exactly); automatic
-checkpoints disabled.
+`Enable-VMTPM`. Secure Boot uses the `MicrosoftWindows` template. Checkpoints
+are standard ones, which capture memory, so a revert restores exactly.
+Automatic checkpoints are disabled.
 
 The guest account is `certuser`, a local account. Its password is in
 1Password, under `sophon-config certification VM`, with the security-question
 answers and the setup choices. The first VM was lost because
-nothing recorded where the password was: its `clean-windows` checkpoint had
+nothing recorded where the password was. Its `clean-windows` checkpoint had
 been taken at the sign-in screen, so a restore landed on a lock screen nobody
 could open, and the VM had to be rebuilt from the ISO. Take the checkpoint
 while logged in.
@@ -978,7 +981,7 @@ then warns, and later shuts the VM down every hour. A restore does not reset
 that clock, since it restores the install date with everything else.
 `slmgr /rearm` inside the VM starts another 90 days, a limited number of
 times, and it lasts only if a new `clean-windows` checkpoint captures it.
-`recertify-checkpoint.ps1 -Rearm` does both:
+`recertify-checkpoint.ps1 -Rearm` does both. See
 [Making a new checkpoint](#making-a-new-checkpoint), below. Every
 `recertify.ps1` run prints the days and the rearms left, and warns under 30
 days.
@@ -995,20 +998,20 @@ The licence state of the `clean-windows` checkpoint, read on 2026-11-22 with
 A rearm starts 90 days from the day it runs, so an early one throws the
 remaining days away. With 30 days left as the earliest point worth doing it,
 that is 2026-12-21. Update this table whenever a rearm is captured in a new
-checkpoint: `recertify-checkpoint.ps1 -Rearm` ends by printing the new
+checkpoint. `recertify-checkpoint.ps1 -Rearm` ends by printing the new
 numbers.
 
 The two rearms are all this VM has. Each done just before expiry, they carry
 it to about 2027-04-20 and then about 2027-07-19. After that nothing extends
-the licence: restoring an older checkpoint does not, because it has the same
+the licence. Restoring an older checkpoint does not, because it has the same
 install date. The VM then has to be made again from the evaluation ISO, which
 starts a new 90 days. This README gives the VM's settings above but not the
 steps to build it, so write them down when that is next done.
 
-Two traps: connect with `vmconnect` **before** starting the VM, or the
-"press any key to boot from CD" prompt expires and you land at
-"No operating system was loaded". And every Hyper-V cmdlet needs elevation —
-unelevated they return *empty lists* rather than access-denied, so a checkpoint
+There are two traps. Connect with `vmconnect` **before** starting the VM, or
+the "press any key to boot from CD" prompt expires and you land at
+"No operating system was loaded". And every Hyper-V cmdlet needs elevation.
+Unelevated they return empty lists rather than access-denied, so a checkpoint
 can appear not to exist when it does.
 
 **Automatic updates are turned off in the checkpoint.** A restored VM is as
@@ -1028,7 +1031,7 @@ The Windows Update service is left alone, because script 11 installs the
 OpenSSH server through it; with the policy set, that install still works.
 `recertify-checkpoint.ps1` sets the policy again in every checkpoint it makes,
 and `recertify.ps1` warns when the VM it restored does not have it. This
-makes the VM unlike a new machine in one respect, on purpose: a new machine can
+makes the VM unlike a new machine in one respect, on purpose. A new machine can
 hit the same failure, and [Rebuild from nothing](#rebuild-from-nothing) says
 what to do then.
 
@@ -1041,8 +1044,9 @@ that.
 #### Making a new checkpoint
 
 One command on sophon, elevated, makes a new `clean-windows` from the current
-one and keeps the old one under a dated name. Not while a certification is
-running: the two share the VM, and each refuses to start beside the other.
+one and keeps the old one under a dated name. Do not run it while a
+certification is running. The two share the VM, and each refuses to start
+beside the other.
 
 ```powershell
 & "$HOME\.local\bin\recertify-checkpoint.ps1"           # a new clean-windows from the current one
@@ -1094,12 +1098,12 @@ on for the one restart and off again. While it runs, the VM:
 
 The checks above then confirm that automatic sign-in is off. It is turned off
 so that the checkpoint matches a new machine, which has none, not to keep the
-password secret: the password opens nothing but this VM and is in a plain file
+password secret. The password opens nothing but this VM and is in a plain file
 on sophon already. A checkpoint captures memory, so removing the registry
 value does not prove the password is absent from the checkpoint. That is
 accepted.
 
-The restart changes more than the licence: it finishes whatever restart was
+The restart changes more than the licence. It finishes whatever restart was
 pending in the source. The script prints whether one was pending before and
 after.
 
@@ -1114,7 +1118,7 @@ name, and certify from that:
 A tag records which checkpoint the VM was restored from, so a run from a test
 checkpoint says so.
 
-When there is no VM, or no clean checkpoint at all, none of this applies: the
+When there is no VM, or no clean checkpoint at all, none of this applies. The
 VM has to be made again from the evaluation ISO, as the paragraphs above
 describe.
 
@@ -1122,11 +1126,11 @@ describe.
 
 ## System tools vs project runtimes
 
+The macOS `topgrade.toml` says:
+
 > I use Topgrade to manage overall system and core tools, not the dependencies
 > for individual software projects. This prevents a global update from
 > accidentally breaking a project that depends on specific package versions.
->
-> — from the macOS `topgrade.toml`
 
 **System and core tools** can be swept forward in bulk. **Project runtimes** are
 pinned, and are never upgraded by a command that also upgrades your browser.
@@ -1135,7 +1139,7 @@ When adding something new, that question decides which layer owns it.
 ### Why `windows-dev-config` and not `dotfiles`
 
 "dotfiles" is a Unix idiom. On Windows most of what is managed lives in
-`%APPDATA%` and `%LOCALAPPDATA%` — very little of it is dot-prefixed, so the name
+`%APPDATA%` and `%LOCALAPPDATA%`. Very little of it is dot-prefixed, so the name
 would misdescribe the contents. `windows-dev-config` names the operating system
 and the role, not a host, to match `mac-dev-config` and `ubuntu-dev-config`. It
 stays tool-agnostic, so it survives if chezmoi is ever replaced. sophon is the
@@ -1150,13 +1154,13 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All nine runtimes and tools** — actionlint, ant, go, java, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
-| 4 | npm · uv · gem · cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
+| 3 | **mise** | **All nine runtimes and tools:** actionlint, ant, go, java, node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
+| 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
 | 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi. |
-| 6 | WSL | **Escape hatch** for POSIX-only tooling — `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
+| 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
 
 `mise activate pwsh` exports `JAVA_HOME`, `ANT_HOME`, `GOROOT`, `CARGO_HOME` and
-`RUSTUP_HOME` — not just `PATH`. That is what lets it own the JDK, which `mvnw`
+`RUSTUP_HOME` as well as `PATH`. That is what lets it own the JDK, which `mvnw`
 requires. Activation works in Windows PowerShell 5.1 too; only mise's `chpwd`
 hook, and therefore per-directory switching, needs pwsh 7.
 
@@ -1180,8 +1184,8 @@ hook, and therefore per-directory switching, needs pwsh 7.
                     topgrade                updates, never installs
 ```
 
-Top-down is **provisioning**. Bottom-up is **maintenance**. The rule that keeps
-it coherent: **topgrade never introduces anything new.** If a tool appears on
+Top-down is provisioning. Bottom-up is maintenance. One rule keeps the two
+coherent. **topgrade never introduces anything new.** If a tool appears on
 this machine that isn't in the repo, the system has a hole in it.
 
 ### Ownership rules
@@ -1253,15 +1257,15 @@ dot_local/bin/recertify-checks.ps1.tmpl     the checks a rebuilt machine has to 
   run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
 ```
 
-Two scripts share the number `02` because they are one job: making PowerShell
-actually load the managed profile. Writing a stub a shell refuses to execute
-accomplishes nothing. They sort in the order they need to run — `e` before `p`.
+Two scripts share the number `02` because they are one job, making PowerShell
+load the managed profile. Writing a stub a shell refuses to execute
+accomplishes nothing. They sort in the order they need to run, `e` before `p`.
 
 ### Two path traps
 
 **`topgrade.toml` lives at `%APPDATA%`, not `~/.config`.** On macOS it's the Unix
 location; on Windows it is not. Put it in the Unix location and it is silently
-inert. `topgrade --dry-run` catches this — if steps you excluded still appear,
+inert. `topgrade --dry-run` catches this. If steps you excluded still appear,
 the config isn't being read.
 
 **Anything in the source root without a leading dot becomes a target.**
@@ -1272,24 +1276,25 @@ automatically, which is why real dotfiles need the `dot_` prefix.
 ### The `after_` attribute is required, not stylistic
 
 Targets are applied in lexicographic order, and `.chezmoiscripts/` sorts before
-`.config/` — `.ch` precedes `.co`. Any script depending on a chezmoi-managed
-file must use `run_..._after_`, or it runs before that file exists. See
-[Certification](#certification) for what that cost.
+`.config/`, because `.ch` precedes `.co`. Any script depending on a
+chezmoi-managed file must use `run_..._after_`, or it runs before that file
+exists. See [Certification](#certification) for what that cost.
 
 ---
 
 ## Which shell
 
-Keep the two ideas separate: the **terminal** is the window, the **shell** is
-what runs in it.
+Keep the two ideas separate. The **terminal** is the window, and the **shell**
+is what runs in it.
 
 **Windows Terminal is the managed terminal.** It comes from the manifest, and
 script 05 points its `defaultProfile` at pwsh 7. On a rebuild this lands one
-apply late: Terminal generates its pwsh profile only when opened after pwsh is
+apply late. Terminal generates its pwsh profile only when opened after pwsh is
 installed, so the first apply skips the step, and the script is `run_onchange`
-on `settings.json` so the next apply after Terminal has been opened finishes it.
-Script 14 sets the font of every profile to `MesloLGS NF` the same way, and
-waits for `settings.json` the same way — see [Fonts](#fonts--downloaded-by-chezmoi-registered-by-a-script).
+on `settings.json` so the next apply after Terminal has been opened finishes
+it. Script 14 sets the font of every profile to `MesloLGS NF` the same way, and
+waits for `settings.json` the same way. See
+[Fonts](#fonts--downloaded-by-chezmoi-registered-by-a-script).
 
 **Warp is a personal preference, installed by hand.** It is deliberately
 excluded from the manifest (its installer is extremely slow and opens a welcome
@@ -1300,21 +1305,21 @@ want it, and set its default shell to pwsh in its own settings:
 winget install Warp.Warp --source winget
 ```
 
-Warp's shell preference cannot be scripted — see
+Warp's shell preference cannot be scripted. See
 [Deliberately not managed](#deliberately-not-managed).
 
 Warp's installer also registers it to launch at every sign-in. Script 10 vetoes
-that the way Task Manager's "Disable" does — a `StartupApproved` flag Explorer
-honours over the Run entry itself — so the veto survives Warp updates, and is
-pre-seeded on a rebuild so a later hand-install stays quiet. Launching Warp by
-hand is unaffected.
+that the way Task Manager's "Disable" does, with a `StartupApproved` flag that
+Explorer honours over the Run entry itself. The veto therefore survives Warp
+updates, and it is pre-seeded on a rebuild so a later hand-install stays quiet.
+Launching Warp by hand is unaffected.
 
 | Shell | Use it for |
 | --- | --- |
 | **PowerShell 7** (`pwsh`) | **Primary.** Everything here. `winget install Microsoft.PowerShell` |
-| Windows PowerShell 5.1 | Avoid. `&&` and `\|\|` are parser errors, `Set-Content` defaults to ANSI rather than UTF-8, and a native command's stderr sets `$?` false even on a clean exit — which misfires constantly around `git` and `winget`. |
-| Git Bash | POSIX scripts carried from the Mac. Also what runs git hooks — see `dot_config/husky/init.sh`. |
-| WSL | Genuinely Linux work. |
+| Windows PowerShell 5.1 | Avoid. `&&` and `\|\|` are parser errors, `Set-Content` defaults to ANSI rather than UTF-8, and a native command's stderr sets `$?` false even on a clean exit, which misfires constantly around `git` and `winget`. |
+| Git Bash | POSIX scripts carried from the Mac. Also what runs git hooks. See `dot_config/husky/init.sh`. |
+| WSL | Work that needs Linux. |
 | cmd.exe | Never. |
 
 ### How the managed tools reach a shell
@@ -1323,19 +1328,19 @@ Two mechanisms, and knowing which one is carrying a given shell is the
 difference between a five-minute diagnosis and an hour of it.
 
 **`mise activate`, from the PowerShell profile.** The primary path. It injects
-the tool directories into `PATH` *and* exports `JAVA_HOME`, `ANT_HOME`,
+the tool directories into `PATH` and exports `JAVA_HOME`, `ANT_HOME`,
 `GOROOT`, `CARGO_HOME` and `RUSTUP_HOME`. The JRuby build reads the first two,
 so this is not optional and cannot be replaced by shims. PowerShell only.
 
 **`%LOCALAPPDATA%\mise\shims` on the persisted user `PATH`.** Added by script
 07. Real `.exe` files that re-dispatch through mise, so anything that reads
-`PATH` finds them — cmd.exe, a 5.1 window whose policy is locked down, a GUI app
+`PATH` finds them: cmd.exe, a 5.1 window whose policy is locked down, a GUI app
 launched from Explorer. It resolves tools; it exports nothing.
 
 **Both need `mise.exe` itself on `PATH`.** The profile activates only if it
 finds `mise`, and a shim starts `mise` by name. winget puts it there, and an
 upgrade of mise can take it away again
-([winget-cli#6461](https://github.com/microsoft/winget-cli/issues/6461)): the
+([winget-cli#6461](https://github.com/microsoft/winget-cli/issues/6461)). The
 package stays installed, its directory leaves the user `PATH`, and every managed
 tool fails in every shell with `mise-shim: failed to execute mise: program not
 found`. That happened on sophon on 2026-11-09. `~\.local\bin\mise-path.ps1`
@@ -1344,23 +1349,23 @@ checks for it and puts the directory back. Script 04 runs it before
 when a new shell cannot find `mise`.
 
 Script 08 uses the same channel to append Git for Windows' `usr\bin`, so
-spawned Unix tools (`cat`, `false`, `sleep` — process_executer's spec suite
-lives on these) resolve outside Git Bash too. The persisted user PATH is the
-*only* channel that reaches a `-NoProfile` shell — and Claude Code in VS Code
-runs every command in one, so neither activation nor the profile can help it.
+spawned Unix tools resolve outside Git Bash too. process_executer's spec suite
+depends on `cat`, `false` and `sleep`. The persisted user PATH is the only
+channel that reaches a `-NoProfile` shell, and Claude Code in VS Code runs
+every command in one, so neither activation nor the profile can help it.
 
 | Shell | Tools via | Why |
 | --- | --- | --- |
 | pwsh 7 | activation, plus shims | Profile loads; policy is `RemoteSigned` from a `powershell.config.json` inside its install directory |
 | Windows PowerShell 5.1 | activation, plus shims | Only since script 02 set `CurrentUser` to `RemoteSigned`. Before that the stub was refused and the shell had nothing |
-| cmd.exe | shims only | mise has **no** cmd.exe activation. There is no hook to install. Shims are the only route |
+| cmd.exe | shims only | mise has no cmd.exe activation. There is no hook to install. Shims are the only route |
 | pwsh 7 over SSH | activation, plus shims | sshd starts the ZIP copy at `~/.local/opt/pwsh-<version>`, which reads the same `$PROFILE` stub as the MSIX build |
-| Git Bash | shims, prepended by `init.sh` | Only for git hooks, and only inside them. `mise activate bash` emits a Windows-form `;`-separated `PATH` that shreds a POSIX one — see `dot_config/husky/init.sh`. An interactive Git Bash still has neither |
+| Git Bash | shims, prepended by `init.sh` | Only for git hooks, and only inside them. `mise activate bash` emits a Windows-form `;`-separated `PATH` that breaks a POSIX one. See `dot_config/husky/init.sh`. An interactive Git Bash still has neither |
 
 The failure this fixed: `ruby` and `irb` were "not recognized" in both cmd.exe
 and Windows PowerShell 5.1, for two unrelated reasons that presented
 identically. 5.1 was refusing the profile stub under the default `Restricted`
-policy — which is per-edition, so pwsh 7 was unaffected and hid it. cmd.exe was
+policy, which is per-edition, so pwsh 7 was unaffected and hid it. cmd.exe was
 never covered at all. Watch for `PSExecutionPolicyPreference` when diagnosing
 this: an `-ExecutionPolicy Bypass` parent sets it, child processes inherit it,
 and both editions then report a policy the real shell does not have.
@@ -1368,13 +1373,13 @@ and both editions then report a policy the real shell does not have.
 ### Documents is redirected to OneDrive
 
 `$PROFILE` resolves under `C:\Users\james\OneDrive\Documents\...`. **chezmoi must
-never manage a file inside a synced folder** — both tools write the path
+never manage a file inside a synced folder.** Both tools write the path
 independently and produce `-SOPHON.ps1` conflict copies with no winner.
 
-The arrangement: chezmoi owns `~/.config/powershell/profile.ps1`, and one-line
+So chezmoi owns `~/.config/powershell/profile.ps1`, and one-line
 stubs at `$PROFILE` source it. The stubs never change, so OneDrive has nothing
 to conflict over. Script 02 writes them by asking each PowerShell edition for
-`$PROFILE.CurrentUserCurrentHost` rather than constructing a path — which is
+`$PROFILE.CurrentUserCurrentHost` rather than constructing a path, which is
 what makes the same code correct here and on a machine with no redirection.
 
 ---
@@ -1419,15 +1424,15 @@ rejects in place can be put back. Nothing reads it afterwards.
 
 Sessions log in as james so they share the runtimes and checkouts. A
 dedicated non-admin account would need its own mise installs and its own
-`chezmoi apply`, and scripts 01 and 03 assume an elevated run. The cost is
-real: james is an administrator, and Windows does not filter an
+`chezmoi apply`, and scripts 01 and 03 assume an elevated run. That has a
+cost. james is an administrator, and Windows does not filter an
 administrator's token for a key login, so **every SSH session has full admin
 rights.** Four limits narrow who can get one:
 
 | Limit | Where |
 | --- | --- |
 | Keys only, from one file. `AuthenticationMethods publickey` allows nothing else, and the repo's `sshd_config` is the one sshd runs. Script 11 confirms both with `sshd -T` | `sshd_config`, script 11 |
-| Port 22 answers only on Private networks, from the local subnet, and to a machine on the tailnet | firewall rule `OpenSSH-Server-In-TCP`, script 11; Tailscale's own `Tailscale-In` rules, which script 11 accepts: see [Tailscale](#tailscale) |
+| Port 22 answers only on Private networks, from the local subnet, and to a machine on the tailnet | firewall rule `OpenSSH-Server-In-TCP`, script 11; Tailscale's own `Tailscale-In` rules, which script 11 accepts. See [Tailscale](#tailscale) |
 | No port, agent, X11 or tunnel forwarding. `DisableForwarding yes`, which no key option can override, and `restrict` on every key line as a second check | `sshd_config`, `administrators_authorized_keys` |
 | A copy of a private key on a machine that travels has a passphrase, so a stolen copy of the file is useless. A copy on a machine that stays at home has none, so it works after a restart with nobody there to type one. sophon cannot enforce either | each client; on a Mac, the Keychain holds the passphrase |
 
@@ -1514,8 +1519,8 @@ both. Script 11 looks at Allow rules only and would not notice it.
 **Script 11 accepts those rules and no others.** It stops the apply when any
 rule but its own lets SSH in. The exception is a rule whose every local
 address is one address in Tailscale's ranges, `100.64.0.0/10` or
-`fd7a:115c:a1e0::/48`, and is an address the adapter named `Tailscale` holds:
-it lets SSH in from the tailnet alone. The range by itself would not do,
+`fd7a:115c:a1e0::/48`, and is an address the adapter named `Tailscale` holds.
+Such a rule lets SSH in from the tailnet alone. The range by itself would not do,
 because carriers use `100.64.0.0/10` too. The rule is told by that address,
 not by its name. `tests\openssh-server.tests.ps1` has the cases.
 
@@ -1529,7 +1534,7 @@ locks sshd in the apply that installs Tailscale, before anyone has signed in.
 
 **Check a machine that has restarted with `ssh <name> hostname`, not
 `tailscale ping`.** From the Mac app, `tailscale ping` to a machine that has
-just restarted fails until some other connection is made to it:
+just restarted fails until some other connection is made to it. See
 [dev-config#7](https://github.com/jcouball/dev-config/issues/7).
 
 ### A second pwsh, just for sshd
@@ -1557,7 +1562,7 @@ starts, and deletes old folders no session is using.
 The cost is a second copy that only updates when the pin changes. topgrade
 runs `~/.local/bin/sshd-pwsh-drift.ps1` weekly, after its chezmoi step, so
 drift surfaces within a week as a warning that prints the bump. It is a
-topgrade command, not a chezmoi script that runs on every apply: a weekly
+topgrade command, not a chezmoi script that runs on every apply. A weekly
 warning is often enough, and an apply should not start a second pwsh each
 time. Script 15 is the one script that does run on every apply, and
 `.chezmoi.toml.tmpl` leaves such scripts out of `chezmoi status`, which would
@@ -1596,12 +1601,12 @@ to be added first, and it comes as an MSI and as a zip under one id.
 `winget import` cannot say which, so the script runs `winget install` with
 `--installer-type msi`. The MSI installs for every account into
 `%ProgramFiles%\Rex Server` and puts that folder on the machine `PATH`,
-which is where a client's connection looks: Rex's client reports "rex was not
+which is where a client's connection looks. Rex's client reports "rex was not
 found" when `rex` is not on the `PATH` an ssh session gets. A new connection
 gets the new `PATH` at once. One that was open before the installation keeps
 the old one, and an ssh client that shares connections (`ControlMaster`) can
 hold one open for minutes. `Update-WingetManifest` needs no exclusion for
-Rex: `winget export` leaves out a package from an explicit source.
+Rex, because `winget export` leaves out a package from an explicit source.
 
 **No service.** The first connection starts a server for the account, and it
 runs until Windows shuts down, with or without sessions. After a restart the
@@ -1615,7 +1620,7 @@ server is. For work that needs administrator rights, use a plain ssh session.
 **Updating is by hand.** The source is added as explicit, so
 `winget upgrade --all`, which topgrade runs, neither asks it anything nor
 upgrades Rex. Stop the server first, from a shell on sophon, which ends every
-session on it: winget cannot replace the files of a running server.
+session on it, because winget cannot replace the files of a running server.
 
 ```powershell
 rex server stop
@@ -1629,14 +1634,14 @@ manage.
 
 The key is already listed in `administrators_authorized_keys`, so a client
 needs only its own copy of the private half. Nothing changes on sophon. The
-client is the primary development machine: set one up when a machine takes
+client is the primary development machine, so set one up when a machine takes
 that role.
 
 1. **Save the private key.** On the client, save the private key from the
    `id_ed25519_sophon` item in 1Password to `~/.ssh/id_ed25519_sophon`, and
    make it readable by its owner alone. ssh refuses a private key file that
    others can read. Delete any `id_ed25519_sophon.pub` left beside it from
-   an earlier key: `ssh-keygen` reads a `.pub` file in place of the key it
+   an earlier key. `ssh-keygen` reads a `.pub` file in place of the key it
    sits beside, so an old one makes the check in step 3 look for the old
    key.
 
@@ -1647,12 +1652,12 @@ that role.
 
 2. **Give the copy its passphrase, on a client that travels.** The passphrase
    is what makes a copied key file useless. On a client that stays at home
-   the copy has none: skip this step and the next. The passphrase is in the
+   the copy has none, so skip this step and the next. The passphrase is in the
    1Password item "sophon SSH key passphrase". `-N` puts it in the process
    list while `ssh-keygen` runs, about a second, which on a single-user Mac
    is acceptable.
 
-   The `[ -n "$pass" ]` guard matters: if `op` fails, for example because the
+   The `[ -n "$pass" ]` guard matters. If `op` fails, for example because the
    unlock prompt was dismissed, `-N ""` would leave the copy with no
    passphrase and print nothing different.
 
@@ -1663,12 +1668,12 @@ that role.
    unset pass
    ```
 
-   A copy that already has a passphrase is left as it is: the command stops
+   A copy that already has a passphrase is left as it is. The command stops
    with `incorrect passphrase supplied to decrypt private key`.
 
    This step and the next read the passphrase from 1Password, so it is never
-   typed, pasted or written to disk. Copying it through the clipboard fails:
-   copying the next command from this README replaces it.
+   typed, pasted or written to disk. Copying it through the clipboard fails,
+   because copying the next command from this README replaces it.
 
    Check: this fails with `incorrect passphrase supplied to decrypt private
    key`. If it prints a public key instead, the copy has no passphrase.
@@ -1723,7 +1728,7 @@ that role.
 
    `sophon` is the name sophon has on the tailnet, so the entry works from
    anywhere the client has a network. It needs Tailscale running on the
-   client and on sophon: see [Tailscale](#tailscale). With it off at either
+   client and on sophon. See [Tailscale](#tailscale). With it off at either
    end, name sophon's LAN address from a client on the LAN:
    `ssh -o HostName=<sophon's address> sophon`. On sophon, this prints the
    address of the adapter with the default route:
@@ -1735,7 +1740,7 @@ that role.
    sophon gets that address from DHCP, so reserve it for sophon in the router.
    Without a reservation the lease can move it.
 
-   `UseKeychain` is for a Mac: leave the line out elsewhere, where ssh stops
+   `UseKeychain` is for a Mac. Leave the line out elsewhere, where ssh stops
    at it with `Bad configuration option`. It is what lets `ssh` read the
    passphrase back from the Keychain after a reboot; without it, anything
    non-interactive stops at a prompt it cannot answer. `ControlMaster` keeps one connection open for ten minutes,
@@ -1825,7 +1830,7 @@ the agent:
 ssh-keygen -p -f $env:USERPROFILE\.ssh\id_ed25519_rama
 ```
 
-It asks for the old passphrase, and twice for a new one: press Enter both
+It asks for the old passphrase, and twice for a new one. Press Enter both
 times. The copy on the primary development machine keeps its passphrase.
 
 **Never put a key with no passphrase in the agent.** `ssh` uses the agent's
@@ -1836,7 +1841,7 @@ file in place and a copy in the agent, after a restart with nobody signed in:
 `signing failed ... agent refused operation`, then `Permission denied`. With
 `-o IdentityAgent=none`, and again once the key was out of the agent, the same
 command connected. That is why the blocks
-have no `AddKeysToAgent yes`: it would hand every key to the agent on its
+have no `AddKeysToAgent yes`, which would hand every key to the agent on its
 first use. Tested without the option in sophon's own config:
 `ssh -o AddKeysToAgent=yes` does add the key, with or without a passphrase.
 
@@ -1891,7 +1896,7 @@ sophon that logged in with a key:
 - **Only a session with no terminal cannot type a passphrase.** A key that
   has a passphrase, and is not in the agent yet, fails in a command run as
   `ssh sophon <command>`, which has no terminal to ask on. `ssh sophon` by
-  hand has one, as does `ssh -t sophon <command>`: in such a session
+  hand has one, as does `ssh -t sophon <command>`. In such a session
   `ssh-add` asked for a key's passphrase and added the key. So add it at the
   desktop or in a session by hand. That was measured while james was signed
   in at the desktop, and not after a restart with nobody signed in.
@@ -1931,8 +1936,8 @@ are for a Mac with the 1Password CLI (`op`).
    op item list --categories Password | grep -c 'sophon SSH key passphrase'
    ```
 
-   Step 2 reads the passphrase from 1Password, so it is never typed, pasted
-   or written to disk. Copying it through the clipboard fails: copying the
+   Step 2 reads the passphrase from 1Password, so it is never typed, pasted or
+   written to disk. Copying it through the clipboard fails, because copying the
    next command from this README replaces it.
 
 2. **Generate the new key.** The passphrase is what makes a copied key file
@@ -1940,9 +1945,9 @@ are for a Mac with the 1Password CLI (`op`).
    in the process list while `ssh-keygen` runs, about a second, which on a
    single-user Mac is acceptable. The comment names the account and the Mac
    that made the key. `ssh-keygen` asks before it writes over the old key
-   file: answer `y`.
+   file. Answer `y`.
 
-   The `[ -n "$pass" ]` guard matters: if `op` fails, for example because the
+   The `[ -n "$pass" ]` guard matters. If `op` fails, for example because the
    unlock prompt was dismissed, `-N ""` would create a key with no passphrase
    and print nothing different.
 
@@ -2007,7 +2012,7 @@ are for a Mac with the 1Password CLI (`op`).
    ```
 
 6. **Set the clients up again.** On the Mac that made the key, the new file
-   is in place with its passphrase: do steps 3 to 5 of
+   is in place with its passphrase, so do steps 3 to 5 of
    [Set up a client](#set-up-a-client). On each other machine that held the
    old key, do all of it.
 
@@ -2029,14 +2034,14 @@ Get-Process sshd, sshd-session -ErrorAction SilentlyContinue |
     Where-Object Id -ne $service | Stop-Process -Force
 ```
 
-The key keeps working until an elevated apply succeeds: an unelevated run,
+The key keeps working until an elevated apply succeeds. An unelevated run,
 such as topgrade's, cannot write under `C:\ProgramData`, and script 11 stops
 at its elevation check. Removing the last key leaves nobody able to log in, and
 script 11 warns to say so.
 
 ### Change the primary development machine
 
-One machine at a time is the primary development machine: the one the
+One machine at a time is the primary development machine, the one the
 configuration repos are worked on from. Today it is Neuromancer. Any of the
 four can take the role. What follows the role, on sophon:
 
@@ -2050,10 +2055,10 @@ sophon's chezmoi source follows `main` either way, and its
 
 `gh` holds the account's GitHub login, which can write to every repository the
 account can. So it is logged in only where the work needs it, like the keys.
-sophon needs it for nothing else: `record.ps1` pushes with the
+sophon needs it for nothing else, because `record.ps1` pushes with the
 [deploy key](#deploy-key), and `chezmoi update` fetches a public repo.
 
-topgrade runs the same either way: its `gh` extensions step reports `SKIPPED`
+topgrade runs the same either way. Its `gh` extensions step reports `SKIPPED`
 where `gh` is logged out.
 
 The new machine takes the role before the old one gives it up, so the keys can
@@ -2065,7 +2070,7 @@ be copied from one to the other.
    keeps its passphrase:
    [Connect from sophon to another machine](#connect-from-sophon-to-another-machine).
 2. In a terminal at sophon's desktop, run `gh auth login`. The login goes into
-   Credential Manager, which an ssh session cannot reach: see
+   Credential Manager, which an ssh session cannot reach. See
    [What a session cannot do](#what-a-session-cannot-do). So `gh` works at
    the desktop and not over ssh, whether or not it is logged in.
 
@@ -2073,12 +2078,12 @@ be copied from one to the other.
 
 1. Take the other machines' keys away, as the same section says: out of the
    agent first, then delete the file. The deploy key is not one of them and
-   stays: `record.ps1` pushes with it.
+   stays, because `record.ps1` pushes with it.
 2. In a terminal at sophon's desktop, run `gh auth logout`.
 
 **Then say where the role went.** Each of the three READMEs names the primary
 development machine, in this section and wherever it says "which is
-Neuromancer": change those. Then update the 1Password secure note "Lost or
+Neuromancer". Change those. Then update the 1Password secure note "Lost or
 stolen machine, and drive disposal", which lists what each machine holds.
 
 ### Change sshd's settings
@@ -2088,7 +2093,7 @@ Script 11 checks the repo's file before touching the server's, with `sshd -t`
 for syntax and `sshd -T` for passwords off and keys from the managed file,
 copies it into place when the server's copy differs, and restarts sshd so the
 new file is the one new connections get. Open sessions, including one running
-the apply, are not ended by the restart: each has its own `sshd.exe`, which
+the apply, are not ended by the restart. Each has its own `sshd.exe`, which
 keeps the config and shell it started with until it closes. A file that fails a check never reaches the
 server, which keeps running the file it was last locked with, the one
 `sshd_config.applied` records. An edit made directly in
@@ -2108,8 +2113,8 @@ topgrade's, unpacks the new folder but fails at script 11, and sshd keeps the
 old version until an elevated apply runs.
 
 Start a branch in the source directory, edit the two values, and apply. The git
-commands go through `chezmoi git`: `chezmoi cd` starts a new shell, so commands
-chained after it never run there.
+commands go through `chezmoi git`, because `chezmoi cd` starts a new shell, so
+commands chained after it never run there.
 
 ```powershell
 chezmoi git -- switch -c bump-sshd-pwsh
@@ -2154,12 +2159,12 @@ chezmoi git -- pull
 ## Deploy key
 
 `chezmoi update` fetches this repo over https with no credential, because the
-repo is public. A push needs one, and an ssh session has none: `gh` and Git
+repo is public. A push needs one, and an ssh session has none. `gh` and Git
 Credential Manager both keep their GitHub login in Credential Manager, which
 stays locked in a session that logged in with a key.
 [Small gotchas](#small-gotchas) has the reason.
 
-So sophon has a deploy key: an ssh key that GitHub accepts for this repo alone,
+So sophon has a deploy key, an ssh key that GitHub accepts for this repo alone,
 with write access. Only a push from the chezmoi source uses it. It is there so
 a certification can be recorded as a tag from an ssh session
 ([issue 29](https://github.com/jcouball/windows-dev-config/issues/29)).
@@ -2172,7 +2177,7 @@ a certification can be recorded as a tag from an ssh session
 | Push URL and ssh command | the git config of the chezmoi source, `C:\Users\james\.local\share\chezmoi\.git\config` |
 
 The key has no passphrase because the push runs with nobody there to type one.
-The ssh-agent could not hold it for that push: after a restart the agent gives
+The ssh-agent could not hold it for that push. After a restart the agent gives
 up no key until someone signs in at the desktop, as
 [Connect from sophon to another machine](#connect-from-sophon-to-another-machine)
 says, and the push uses the ssh that Git for Windows ships, which does not use
@@ -2182,15 +2187,15 @@ the Windows agent.
 machine, as [Deliberately not managed](#deliberately-not-managed) says, and the
 two settings are in the chezmoi source's own git config, which a new
 `chezmoi init` does not have. After a rebuild, set it up again with a new key
-and delete the old one from GitHub. The key is not in 1Password: it is useful
-on sophon alone, and making a new one takes less time than restoring it.
+and delete the old one from GitHub. The key is not in 1Password, because it is
+useful on sophon alone, and making a new one takes less time than restoring it.
 
 **What the key can do.** Read this repo, and push to it. What it is for is
 the two things `record.ps1` pushes: a new `certified/` tag, and `stable` moved
 forward. It can also create, move and delete any other tag, and any branch
 other than `main` and `stable`. It cannot change `main`, which takes changes
 only through a pull request. It cannot move or delete a `certified/` tag, or
-delete `stable` or move it backwards: rulesets stop both, for everyone. It
+delete `stable` or move it backwards. Rulesets stop both, for everyone. It
 opens nothing in any other repo.
 
 So a stolen key could move `stable` forward to a commit of its own making, and
@@ -2339,14 +2344,15 @@ or the key file itself has been somewhere it should not be.
 Only needed to recreate this repo from scratch; a rebuild uses the two commands
 at the top.
 
-1. **Install the shell.** `winget install Microsoft.PowerShell --source winget`.
-   No terminal configuration needed yet — Windows Terminal ships with Windows and
-   script 05 sets its default profile later. Warp, if wanted, is a hand install
-   at the end.
+1. **Install the shell.**
+   `winget install Microsoft.PowerShell --source winget`. No terminal
+   configuration is needed yet. Windows Terminal ships with Windows and script
+   05 sets its default profile later. Warp, if wanted, is a hand install at the
+   end.
 2. **Install chezmoi and gh.**
    `winget install twpayne.chezmoi GitHub.cli --source winget`, then
-   `gh auth login`. Neither will be on `PATH` in an already-running process —
-   restart the terminal, or in VS Code restart the editor, since new terminal
+   `gh auth login`. Neither will be on `PATH` in an already-running process.
+   Restart the terminal, or in VS Code restart the editor, since new terminal
    tabs inherit the editor's stale environment.
 3. **Create the repo.** `gh repo create jcouball/windows-dev-config --private`
 4. **Initialise.** `chezmoi init jcouball/windows-dev-config`
@@ -2356,8 +2362,8 @@ at the top.
 6. **Capture the package set.**
    `winget export -o (chezmoi source-path)\winget-packages.json`
 7. **Add configs.** `chezmoi add ~/.gitconfig` etc.
-8. **Wire the profile via stubs**, never directly — see [Which shell](#which-shell).
-9. **Write `topgrade.toml` at `%APPDATA%`** — see the warning below.
+8. **Wire the profile via stubs**, never directly. See [Which shell](#which-shell).
+9. **Write `topgrade.toml` at `%APPDATA%`.** See the warning below.
 10. **Review, then apply.** `chezmoi diff`, then `chezmoi apply -v`
 11. **Push.** `chezmoi cd; git add -A; git commit; git push -u origin main`
 
@@ -2367,7 +2373,7 @@ at the top.
 
 | When | Command | Why |
 | --- | --- | --- |
-| Immediately after editing any config by hand | `chezmoi re-add` | The single habit that makes this work. Skip it once and the repo starts lying to you. |
+| Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
 | Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH` and that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
 | When adding a tool | `winget install` then `winget export` | Install, then re-snapshot. Commit both together. |
@@ -2379,10 +2385,10 @@ non-elevated run gets partway and then blocks invisibly on an elevation prompt i
 cannot display: no output, no error, zero CPU. Packages that update themselves
 (`Microsoft.AppInstaller`, `Warp`) cannot be upgraded while running.
 
-Nothing needs holding back any more — the JDK and Ruby both left winget for mise,
+Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
 version discipline moved to layer 3, and topgrade's `only` list excludes mise
-precisely so a weekly sweep cannot reach it.
+so that a weekly sweep cannot reach it.
 
 ---
 
@@ -2393,10 +2399,10 @@ precisely so a weekly sweep cannot reach it.
 Settled by measurement. Three claims made along the way turned out to be wrong
 and are recorded so the reasoning is not repeated:
 
-- **"mise can't install Ruby natively — ruby-build is POSIX."** Wrong. On Windows
-  mise installs from **RubyInstaller2**. `gem env home` lands correctly inside
+- **"mise can't install Ruby natively, because ruby-build is POSIX."** Wrong. On
+  Windows mise installs from RubyInstaller2. `gem env home` lands correctly inside
   the mise install.
-- **"mise on Windows is shims-only, so no `JAVA_HOME`."** Outdated — that line is
+- **"mise on Windows is shims-only, so no `JAVA_HOME`."** Outdated. That line is
   from the FAQ. `mise activate pwsh` is documented and exports the full
   environment.
 - **"Ant in `C:\Tools` is probably vestigial."** Wrong, and the failure would have
@@ -2413,23 +2419,23 @@ gone.
 ### Rust linker — MSVC, via winget
 
 rustup installs the msvc toolchain by default but there were no Build Tools on
-the machine, so anything with native code failed at link time. MSVC over the gnu
-toolchain because `Microsoft.VisualStudio.2022.BuildTools` is a winget package —
-layer 2 owns it and a rebuild reproduces it. The gnu alternative would need
-`rustup set default-host`, whose state lives in `~/.rustup/settings.toml` and is
-captured by neither mise nor the manifest.
+the machine, so anything with native code failed at link time. MSVC was chosen
+over the gnu toolchain because `Microsoft.VisualStudio.2022.BuildTools` is a
+winget package, so layer 2 owns it and a rebuild reproduces it. The gnu
+alternative would need `rustup set default-host`, whose state lives in
+`~/.rustup/settings.toml` and is captured by neither mise nor the manifest.
 
-`winget export` **does** record `InitialOverrideArguments`, but `winget import`
-does **not** apply them — the data survives the round-trip, the effect does not.
+`winget export` does record `InitialOverrideArguments`, but `winget import`
+does not apply them. The data survives the round-trip and the effect does not.
 Script 03 exists for that, and needs `--force` because a plain `winget install`
 against an already-installed package answers "no available upgrade" and skips
-the override entirely.
+the override.
 
 ### Ruby native extensions — shared toolchains, one per gcc version
 
 mise installs Ruby from RubyInstaller2, but the bare build, with no compiler. The
-symptom is a `bundle install` where *every* native gem fails identically —
-`The compiler failed to generate an executable file` — which reads like a broken
+symptom is a `bundle install` where every native gem fails identically with
+`The compiler failed to generate an executable file`, which reads like a broken
 Ruby rather than a missing toolchain. The compiler comes from MSYS2.
 
 `~\.local\bin\ruby-toolchains.ps1` builds one MSYS2 per gcc major version in
@@ -2450,10 +2456,10 @@ Rubies on this machine in November 2026 were built with three:
 | 3.4.10, 4.0.6 | gcc 16.1 |
 
 A Ruby's headers were tested with the gcc that built it. A later major changes
-defaults underneath them — gcc 15 made C23 the default language — and an old
-Ruby that is out of maintenance never gets the header fix. Matching the major
-takes the compiler out of the list of things that differ between this machine
-and the one that built the Ruby. The Ruby reports its own:
+defaults underneath them, as gcc 15 did when it made C23 the default language,
+and an old Ruby that is out of maintenance never gets the header fix. Matching
+the major takes the compiler out of the list of things that differ between this
+machine and the one that built the Ruby. The Ruby reports its own:
 `RbConfig::CONFIG['CC_VERSION_MESSAGE']`.
 
 **Why a junction inside the Ruby.** RubyInstaller looks for MSYS2 in a fixed
@@ -2500,8 +2506,8 @@ known to be at least as good:
   version in the folder's name. A `gccNN` folder that fails this is reported,
   no Ruby is linked to it, and the run fails.
 - **A Ruby with its own MSYS2 keeps it unless a toolchain matches its gcc
-  major.** A Ruby with none is linked to the nearest toolchain, with a warning:
-  a near match builds most gems and no compiler builds none.
+  major.** A Ruby with none is linked to the nearest toolchain, with a warning,
+  because a near match builds most gems and no compiler builds none.
 - **The Ruby's own MSYS2 is moved to `msys64.replaced`, not deleted,** until
   the link has been made and looked through. If the link does not work, the
   directory is moved back. It is deleted once the link works. A run stopped in
@@ -2531,7 +2537,7 @@ own path. Four things changed:
 - **The other Rubies had been using an unmanaged copy all along.** Rubies
   installed for test runs (`mise install ruby@3.1`) got nothing from script 06.
   They built gems anyway, with `C:\msys64`, which Ruby 3.4.2's `ridk install`
-  had created on 2026-08-27: that RubyInstaller release ran the MSYS2 installer
+  had created on 2026-08-27. That RubyInstaller release ran the MSYS2 installer
   with its default location. Nothing recorded it, a rebuild would not have
   reproduced it, and it held gcc 14 for Rubies built with 15 and 16.
 - **The pinned Ruby's own copy did not match it either.** 4.0.6 was built with
@@ -2558,11 +2564,11 @@ assembles the set from the listing, follows the dependencies recorded inside
 each file, and gives the whole set to pacman as one transaction.
 
 **What is pinned and what is not.** The base archive is pinned by version and
-checksum. The UCRT64 packages — the compiler, the C runtime, and every library
-a gem links against — are pinned by the date, and pacman checks each file
-against MSYS2's signing key. A rolling install would have given a toolchain
+checksum. The UCRT64 packages, which are the compiler, the C runtime, and every
+library a gem links against, are pinned by the date, and pacman checks each
+file against MSYS2's signing key. A rolling install would have given a toolchain
 built this week OpenSSL 4, published the day before this was written. The
-MSYS-side build tools (autoconf, make, sed) are not dated: they are the current
+MSYS-side build tools (autoconf, make, sed) are not dated. They are the current
 ones on the day a toolchain is built. Nothing upgrades a toolchain afterwards.
 topgrade has no MSYS2 step in its `only` list, nothing here runs `pacman -Syu`,
 and gcc is in `IgnorePkg` in case somebody does.
@@ -2610,7 +2616,7 @@ glyphs. The zsh prompt on the other two hosts is powerlevel10k, and an ssh
 session from sophon draws it with sophon's font. Without the font its
 separators and icons show as boxes.
 
-winget cannot install a font on this machine: winget 1.29 has a `winget-font`
+winget cannot install a font on this machine. winget 1.29 has a `winget-font`
 source, but the feature is experimental and off, and the source has neither
 font. So the fonts take the route of any file winget cannot supply:
 
@@ -2645,7 +2651,7 @@ Fira Code's variable font is left out. The VS Code setting uses only named
 weights, which the six static files provide.
 
 **Updating a font needs a step by hand.** Windows keeps an installed font file
-open for as long as the font is loaded, so nothing can replace it: opening one
+open for as long as the font is loaded, so nothing can replace it. Opening one
 of these files for writing fails with "being used by another process". An apply
 after a pin has changed in `.chezmoidata.toml` therefore fails when chezmoi
 downloads the new file, before script 13 runs. An apply with unchanged pins is
@@ -2659,16 +2665,16 @@ To update a font, unload it first:
 3. Run `chezmoi apply`. It downloads the new files, and script 13 registers
    them again.
 
-This procedure has not been run: neither font has had a release since the pins
-were set. If it turns out not to free the files, the fix is the one sshd's pwsh
-uses, a folder per version.
+This procedure has not been run, because neither font has had a release since
+the pins were set. If it turns out not to free the files, the fix is the one
+sshd's pwsh uses, a folder per version.
 
 Windows loads a user's fonts at sign-in. Script 13 also loads them into the
 current session and announces the change, so that an apply run at the desktop
 should not need a sign-out. Over ssh that reaches no desktop, and running
 applications see the fonts after a restart or the next sign-in.
 
-VS Code's own settings are not touched: Settings Sync owns them.
+VS Code's own settings are not touched, because Settings Sync owns them.
 
 ### Git hooks — husky's `init.sh`
 
@@ -2676,11 +2682,11 @@ Hooks run under Git for Windows' `sh.exe` and never see the PowerShell profile.
 Fired from a terminal they inherit an activated environment and work; fired from
 a GUI client (VS Code's Source Control panel, GitButler) they do not, and fail
 with `npx: command not found` on the same commit. `~/.config/husky/init.sh` is
-husky's documented hook for exactly this. Must stay LF-only.
+husky's documented hook for this. The file must stay LF-only.
 
 ### Accepted exceptions — not drift
 
-**Brother PowerENGAGE** and the **Google Gemini** PWA registration stay,
+Brother PowerENGAGE and the Google Gemini PWA registration stay,
 unmanaged and deliberately so. The printer utility is tied to hardware; the
 Gemini entry is a Chrome shortcut, not an application.
 
@@ -2688,17 +2694,17 @@ Gemini entry is a Chrome shortcut, not an application.
 
 ## Native JRuby development
 
-JRuby is debugged and built **natively on Windows**, from `C:\Users\james\jruby`,
+JRuby is debugged and built natively on Windows, from `C:\Users\james\jruby`,
 against mise's Zulu 21 via the repo's own `mvnw.cmd`. WSL is not in this path.
 
 | What | Fix |
 | --- | --- |
-| **Windows long paths** — `core.longpaths=true` covers git, but Maven and the JDK hit `MAX_PATH` independently | `Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1` (admin, reboot) |
-| **Defender exclusions** — Maven is I/O-heavy and real-time scanning taxes every rebuild | `Add-MpPreference -ExclusionPath 'C:\Users\james\jruby', "$HOME\.m2"` |
-| **VS Code Java tooling** — debugging JRuby means stepping through Java | `code --install-extension vscjava.vscode-java-pack` |
-| **git line endings** — already correct, leave alone | `core.autocrlf=false`, `core.symlinks=false` |
+| **Windows long paths.** `core.longpaths=true` covers git, but Maven and the JDK hit `MAX_PATH` independently | `Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1` (admin, reboot) |
+| **Defender exclusions.** Maven is I/O-heavy and real-time scanning taxes every rebuild | `Add-MpPreference -ExclusionPath 'C:\Users\james\jruby', "$HOME\.m2"` |
+| **VS Code Java tooling.** Debugging JRuby means stepping through Java | `code --install-extension vscjava.vscode-java-pack` |
+| **git line endings.** Already correct, leave alone | `core.autocrlf=false`, `core.symlinks=false` |
 
-The pom pins `base.java.version 21`. There is no MRI dependency — JRuby
+The pom pins `base.java.version 21`. There is no MRI dependency. JRuby
 bootstraps with its own `bin/jruby`.
 
 ---
@@ -2706,7 +2712,7 @@ bootstraps with its own `bin/jruby`.
 ## Static check
 
 Every pull request to `main` has to pass a check that GitHub Actions runs on a
-Windows runner: the `main` ruleset requires the job named "Static check". It
+Windows runner. The `main` ruleset requires the job named "Static check". It
 reads the repository and applies nothing, and it knows nothing about what any
 script does.
 
@@ -2729,7 +2735,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\static-check.ps1
 ```
 
 Started from pwsh it starts itself again under Windows PowerShell, because the
-parser has to be 5.1's: that is the PowerShell chezmoi starts every script
+parser has to be 5.1's, the PowerShell chezmoi starts every script
 with. It needs git, chezmoi and shellcheck on the `PATH` and stops if one is
 missing, so that a local run and the pull request's run check the same things;
 mise installs shellcheck. Rendering reads the machine it runs on, as scripts
@@ -2744,7 +2750,7 @@ An exception to a shellcheck finding is a `# shellcheck` comment beside the
 line, with its reason, as `dot_config/husky/init.sh` has.
 
 **It does not replace the re-certification.** A passing check says the files
-are well formed. It does not say a rebuild works: it applies nothing, and a
+are well formed. It does not say a rebuild works. It applies nothing, and a
 GitHub runner is not a clean machine in any case, with pwsh 7, Git, Ruby,
 Visual Studio and an MSYS2 at `C:\msys64` already on it.
 [Re-certify the rebuild](#re-certify-the-rebuild) says what needs a run before
@@ -2775,18 +2781,19 @@ check fail, and that the known gap passes.
 ## Certification
 
 A clean `chezmoi diff` proves the repo describes this machine. It says nothing
-about whether the repo can *produce* one. So the rebuild was run against a
-throwaway Hyper-V VM — Windows 11 Enterprise 25H2, build 26200, user `certuser`.
+about whether the repo can produce one. So the rebuild was run against a
+throwaway Hyper-V VM running Windows 11 Enterprise 25H2, build 26200, as user
+`certuser`.
 
-**The first run surfaced eleven defects. Every one was invisible on sophon**,
+**The first run found eleven defects. Every one was invisible on sophon**,
 and all sat in the recovery path you would only exercise under pressure. Later
-runs found more: each has a section below.
+runs found more, and each has a section below.
 
 | Defect | Why sophon masked it |
 | --- | --- |
 | `winget install` fails without `--source winget` | sophon's `msstore` source is healthy |
 | `ExecutionPolicy=Restricted` blocks every script | sophon is `RemoteSigned` |
-| Profile stub path hardcoded to OneDrive | sophon's Documents *is* redirected there, so the wrong assumption was accidentally correct |
+| Profile stub path hardcoded to OneDrive | sophon's Documents is redirected there, so the wrong assumption was accidentally correct |
 | Scripts ordered before the tools they use | everything already installed |
 | No `PATH` refresh for same-run installs | mise and pwsh already on `PATH` |
 | `winget import` ignores `InitialOverrideArguments` | Build Tools installed by hand, with workload |
@@ -2796,9 +2803,10 @@ runs found more: each has a section below.
 | Windows Terminal rewrites its `settings.json` | corrosive only over time |
 | Warp's installer is very slow and opens a window | tolerable interactively |
 
-Three were caught by *reasoning* about a machine that wasn't sophon — asking what
-would happen to a user named `certuser` — before the VM ran at all. The other
-eight needed a real clean machine. Three revert-and-retry cycles to a clean run.
+Three were caught by reasoning about a machine that wasn't sophon, by asking
+what would happen to a user named `certuser`, before the VM ran at all. The
+other eight needed a real clean machine. It took three revert-and-retry cycles
+to get a clean run.
 
 ### The one that justifies the exercise
 
@@ -2808,9 +2816,10 @@ nothing to install, and reported **"all tools are installed"**. Which was true,
 and meant nothing.
 
 The run finished clean. No error, no warning, no missing step. A rebuild would
-have looked completely successful and left the machine with no Java, no Ruby and
-no Ant — discovered whenever JRuby was next built. Every other failure announced
-itself. This one reported success. The fix is the `after_` attribute.
+have looked successful and left the machine with no Java, no Ruby and no Ant,
+which would have been discovered whenever JRuby was next built. Every other
+failure announced itself. This one reported success. The fix is the `after_`
+attribute.
 
 ### The second certification: shared Ruby toolchains (November 2026)
 
@@ -2832,7 +2841,7 @@ toolchains.
 | The playbook did not say that the logs are copied out from the host, or that a line pasted after the password prompt is typed into it | never written down |
 
 The second run, with script 12 fixed, went from start to finish without
-input. This is the first defect's lesson again: the failure that reports
+input. This is the first defect's lesson again. The failure that reports
 nothing is the one a clean machine is needed for.
 
 ### The third certification: shared fonts (November 2026)
@@ -2870,7 +2879,7 @@ two passed.
 **The first run failed, and not because of the repo.** Script 11 stopped with
 `Add-WindowsCapability failed. Error code = 0x800f0950`, and nothing after it
 ran. The checkpoint was a month old, and the restored VM had started
-installing what it had missed: its update history shows activity from the
+installing what it had missed. Its update history shows activity from the
 first minute, and two updates went in during the 40 minutes before script 11.
 The day before, a run by hand from the same checkpoint had passed. The
 difference was timing.
@@ -2884,9 +2893,9 @@ difference was timing.
 So the checkpoint now has automatic updates off, `recertify.ps1` says before a
 run whether that holds and after it which updates went in, and script 11 and
 [Rebuild from nothing](#rebuild-from-nothing) say what the error means on a
-real machine and what to do. One thing first believed and then found wrong: a pending restart
-does not by itself cause the failure. The checkpoint has carried one since it
-was made.
+real machine and what to do. One thing was first believed and then found wrong.
+A pending restart does not by itself cause the failure. The checkpoint has
+carried one since it was made.
 
 **The second run passed**, in 48 minutes with no input: every step, and 17 of
 17 checks, with no update installed during it. A third, of the commit that
@@ -2920,7 +2929,7 @@ exits 1 when an import fails (#44).
 measurements.
 
 The first run of `main` with the first fix, on 2026-11-28, was the one that
-showed the second defect: it ended not certified, with Tailscale not
+showed the second defect. It ended not certified, with Tailscale not
 installed. The run after the second fix passed, 22 of 22 checks.
 
 Not established: whether the Tailscale failure with 1618 in the run of
@@ -2929,10 +2938,10 @@ checked.
 
 ### Running it again
 
-The procedure lives with the other procedures:
-**[Re-certify the rebuild](#re-certify-the-rebuild)**. Keep the VM and its
-`clean-windows` checkpoint — reverting costs seconds, rebuilding that
-environment costs an hour.
+The procedure lives with the other procedures, in
+[Re-certify the rebuild](#re-certify-the-rebuild). Keep the VM and its
+`clean-windows` checkpoint, because reverting costs seconds and rebuilding
+that environment costs an hour.
 [The certification VM](#the-certification-vm) gives the VM's settings and says
 how a new checkpoint is made from the current one. It does not give the steps
 to build the VM.
@@ -2954,10 +2963,11 @@ remedy.
 
 ### The bootstrap ordering problem
 
-1Password templates create a chicken-and-egg: `chezmoi apply` needs `op`, but
-`op` arrives via the winget manifest, which *is* the apply. The `op` CLI is also
-a separate package from the desktop app and needs CLI integration enabled there
-before it will unlock. A rebuild using secret templates is three steps:
+1Password templates create a chicken-and-egg problem. `chezmoi apply` needs
+`op`, but `op` arrives via the winget manifest, which is the apply. The `op`
+CLI is also a separate package from the desktop app and needs CLI integration
+enabled there before it will unlock. A rebuild using secret templates is three
+steps:
 
 ```powershell
 winget install twpayne.chezmoi AgileBits.1Password AgileBits.1Password.CLI --source winget
@@ -2988,17 +2998,17 @@ this repo is public.
 ## Deliberately not managed
 
 - **Secrets and keys.** 1Password holds them, and nothing in this repo reads
-  it: the keys are made or copied by hand. [Secrets](#secrets) says how a
+  it. The keys are made or copied by hand. [Secrets](#secrets) says how a
   secret would be handled if a file needed one.
-- **VS Code extensions.** Settings Sync owns these. Running Sync *and* a managed
+- **VS Code extensions.** Settings Sync owns these. Running Sync and a managed
   list produces conflicts with no arbiter.
-- **Warp's settings** — not by choice. Warp keeps them in
+- **Warp's settings.** Not by choice. Warp keeps them in
   `%LOCALAPPDATA%\warp\Warp\data\warp.sqlite`, a binary database with no config
   file to version. They will not survive a rebuild and must be redone by hand.
-  Windows Terminal's `settings.json` *can* be versioned, which is a quiet
+  Windows Terminal's `settings.json` can be versioned, which is an
   argument for it as the primary terminal.
 - **Windows Terminal's `settings.json`.** Terminal rewrites it whenever its
-  generated profiles change, so chezmoi reported permanent drift — and constant
+  generated profiles change, so chezmoi reported permanent drift, and constant
   false drift trains you to ignore the one command that tells you the repo is
   honest. Scripts 05 and 14 patch only `defaultProfile` and the default font
   instead.
@@ -3035,19 +3045,19 @@ this repo is public.
   alias at `%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`. `$PSHOME` is
   therefore read-only. `winget install Microsoft.PowerShell --scope machine`
   gets the conventional MSI if that ever matters.
-- **`$PSVersionTable.PSEdition`** is the thing to branch on — `Desktop` for 5.1,
+- **`$PSVersionTable.PSEdition`** is the thing to branch on: `Desktop` for 5.1,
   `Core` for 7+. Version numbers alone require comparison; the edition is what
   determines behaviour.
 - **`MISE_*_VERSION` environment variables outrank `config.toml`.** mise treats
   them as its highest-precedence pin, so one persisted in the user environment
-  overrides layer 3 machine-wide — and Explorer hands the value to everything it
+  overrides layer 3 machine-wide, and Explorer hands the value to everything it
   launches until the next sign-in, even after the registry entry is gone. It
   presents as the wrong runtime version with nothing saying why; `mise ls
   <tool>` names the winning source. Script 09 deletes any it finds. Never
   `setx` one.
 - **`ruby`, `node` and the rest all fail with `mise-shim: failed to execute
   mise`.** mise's directory has left the user `PATH`, most likely in a winget
-  upgrade of mise. Open a new PowerShell window: the profile puts it back and
+  upgrade of mise. Open a new PowerShell window. The profile puts it back and
   says so. From cmd.exe, or to do it directly, run
   `powershell -File "%USERPROFILE%\.local\bin\mise-path.ps1"`. Windows already
   open keep the old `PATH`. See
