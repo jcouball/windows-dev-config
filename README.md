@@ -913,6 +913,167 @@ Remove-PSSession $s
 
 See [Certification](#certification) for why this exists and what it found.
 
+### The certification VM
+
+Hyper-V, Generation 2, 8 GB / 4 vCPU / 80 GB dynamic. Windows 11 requires TPM
+2.0, so `Set-VMKeyProtector -NewLocalKeyProtector` must run **before**
+`Enable-VMTPM`. Secure Boot uses the `MicrosoftWindows` template. Standard
+checkpoints (they capture memory, so a revert restores exactly); automatic
+checkpoints disabled.
+
+The guest account is `certuser`, a local account. Its password is in
+1Password, under `sophon-config certification VM`, with the security-question
+answers and the setup choices. The first VM was lost because
+nothing recorded where the password was: its `clean-windows` checkpoint had
+been taken at the sign-in screen, so a restore landed on a lock screen nobody
+could open, and the VM had to be rebuilt from the ISO. Take the checkpoint
+while logged in.
+
+The image is Enterprise Evaluation, which runs for 90 days from install and
+then warns, and later shuts the VM down every hour. A restore does not reset
+that clock, since it restores the install date with everything else.
+`slmgr /rearm` inside the VM starts another 90 days, a limited number of
+times, and it lasts only if a new `clean-windows` checkpoint captures it.
+`recertify-checkpoint.ps1 -Rearm` does both:
+[Making a new checkpoint](#making-a-new-checkpoint), below. Every
+`recertify.ps1` run prints the days and the rearms left, and warns under 30
+days.
+
+The licence state of the `clean-windows` checkpoint, read on 2026-11-22 with
+`slmgr /dlv` and `slmgr /xpr` after a restore:
+
+| | |
+| --- | --- |
+| Installed | 2026-10-22 |
+| Licence expires | 2027-01-20 |
+| Rearms remaining | 2 |
+
+A rearm starts 90 days from the day it runs, so an early one throws the
+remaining days away. With 30 days left as the earliest point worth doing it,
+that is 2026-12-21. Update this table whenever a rearm is captured in a new
+checkpoint: `recertify-checkpoint.ps1 -Rearm` ends by printing the new
+numbers.
+
+The two rearms are all this VM has. Each done just before expiry, they carry
+it to about 2027-04-20 and then about 2027-07-19. After that nothing extends
+the licence: restoring an older checkpoint does not, because it has the same
+install date. The VM then has to be made again from the evaluation ISO, which
+starts a new 90 days. This README gives the VM's settings above but not the
+steps to build it, so write them down when that is next done.
+
+Two traps: connect with `vmconnect` **before** starting the VM, or the
+"press any key to boot from CD" prompt expires and you land at
+"No operating system was loaded". And every Hyper-V cmdlet needs elevation —
+unelevated they return *empty lists* rather than access-denied, so a checkpoint
+can appear not to exist when it does.
+
+**Automatic updates are turned off in the checkpoint.** A restored VM is as
+old as its checkpoint, and Windows starts installing what it has missed. An
+update that goes in while the rebuild runs makes script 11 fail (see
+[the fourth certification](#the-fourth-certification-the-toolchain-copies-and-the-run-itself-november-2026)),
+so whether a run passed depended on timing. The
+checkpoint carries the policy that stops Windows scanning and installing by
+itself:
+
+```powershell
+New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -Force | Out-Null
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -Name NoAutoUpdate -Value 1 -Type DWord
+```
+
+The Windows Update service is left alone, because script 11 installs the
+OpenSSH server through it; with the policy set, that install still works.
+`recertify-checkpoint.ps1` sets the policy again in every checkpoint it makes,
+and `recertify.ps1` warns when the VM it restored does not have it. This
+makes the VM unlike a new machine in one respect, on purpose: a new machine can
+hit the same failure, and [Rebuild from nothing](#rebuild-from-nothing) says
+what to do then.
+
+The current `clean-windows` was taken on 2026-11-20 from the checkpoint of
+2026-10-22, which is kept as `clean-windows-2026-10-22`, with nothing changed
+but that policy. It still carries October's Windows, and a restart that was
+pending when the first checkpoint was taken; rebuilds have always passed with
+that.
+
+#### Making a new checkpoint
+
+One command on sophon, elevated, makes a new `clean-windows` from the current
+one and keeps the old one under a dated name. Not while a certification is
+running: the two share the VM, and each refuses to start beside the other.
+
+```powershell
+& "$HOME\.local\bin\recertify-checkpoint.ps1"           # a new clean-windows from the current one
+& "$HOME\.local\bin\recertify-checkpoint.ps1" -Rearm    # the same, with the licence extended first
+```
+
+It restores the source checkpoint, sets the update policy, checks the state,
+waits for Windows' servicing to go quiet, and takes the checkpoint. It takes
+six or seven minutes, with or without `-Rearm`, about half of it the wait. It
+takes no checkpoint unless all of this holds:
+
+- `certuser` is signed in,
+- chezmoi is not installed and its source folder does not exist,
+- the OpenSSH server capability is not present,
+- the update policy reads back as set,
+- automatic sign-in is off and no password is stored for it, and
+- no `TiWorker` process has run for a full minute, within 20 minutes. A
+  checkpoint taken while servicing is busy resumes in the middle of that work
+  on every restore.
+
+Those checks do not prove the VM is clean. They look for three things out of
+everything a rebuild installs. The new checkpoint is clean because its source
+was, which is why the script names the source and when it was made.
+
+The new checkpoint is taken under a temporary name. Only then is the old
+`clean-windows` renamed to `clean-windows-<the date it was made>`, with the
+time added if that name is taken, and the new one given its name. If taking
+the checkpoint fails, `clean-windows` is still the old one and `recertify.ps1`
+still works.
+
+**It never deletes a checkpoint.** Each one kept holds a memory image of the
+VM and a differencing disk. The script ends by listing the checkpoints, each
+one's parent, and the size of the VM's folder. Removing old ones is a decision
+for a person: `Remove-VMCheckpoint -VMName sophon-cert -Name <name>`.
+
+**`-Rearm` extends the licence first.** A rearm needs a restart, and a restart
+ends the signed-in session the checkpoint depends on. Automatic sign-in is the
+only way back to a signed-in desktop without a person, so the script turns it
+on for the one restart and off again. While it runs, the VM:
+
+1. has its licence read. The script stops if no rearm is left, and if more
+   than 30 days remain unless `-Force` is given;
+2. gets automatic sign-in for `certuser`, with the password in the registry;
+3. runs `slmgr /rearm`;
+4. is shut down and started, and signs `certuser` in by itself;
+5. has its licence read again. The script stops unless the days went up and
+   the rearms went down by one;
+6. has automatic sign-in turned off and the stored password removed.
+
+The checks above then confirm that automatic sign-in is off. It is turned off
+so that the checkpoint matches a new machine, which has none, not to keep the
+password secret: the password opens nothing but this VM and is in a plain file
+on sophon already. A checkpoint captures memory, so removing the registry
+value does not prove the password is absent from the checkpoint. That is
+accepted.
+
+The restart changes more than the licence: it finishes whatever restart was
+pending in the source. The script prints whether one was pending before and
+after.
+
+To try a new checkpoint before it replaces the real one, give it another
+name, and certify from that:
+
+```powershell
+& "$HOME\.local\bin\recertify-checkpoint.ps1" -NewName clean-windows-test
+& "$HOME\.local\bin\recertify.ps1" -Checkpoint clean-windows-test
+```
+
+A tag records which checkpoint the VM was restored from, so a run from a test
+checkpoint says so.
+
+When there is no VM, or no clean checkpoint at all, none of this applies: the
+VM has to be made again from the evaluation ISO, as the paragraphs above
+describe.
+
 ---
 
 ## System tools vs project runtimes
@@ -2607,166 +2768,6 @@ have looked completely successful and left the machine with no Java, no Ruby and
 no Ant — discovered whenever JRuby was next built. Every other failure announced
 itself. This one reported success. The fix is the `after_` attribute.
 
-### The certification VM
-
-Hyper-V, Generation 2, 8 GB / 4 vCPU / 80 GB dynamic. Windows 11 requires TPM
-2.0, so `Set-VMKeyProtector -NewLocalKeyProtector` must run **before**
-`Enable-VMTPM`. Secure Boot uses the `MicrosoftWindows` template. Standard
-checkpoints (they capture memory, so a revert restores exactly); automatic
-checkpoints disabled.
-
-The guest account is `certuser`, a local account. Its password is in
-1Password, under `sophon-config certification VM`, with the security-question
-answers and the setup choices. The first VM was lost because
-nothing recorded where the password was: its `clean-windows` checkpoint had
-been taken at the sign-in screen, so a restore landed on a lock screen nobody
-could open, and the VM had to be rebuilt from the ISO. Take the checkpoint
-while logged in.
-
-The image is Enterprise Evaluation, which runs for 90 days from install and
-then warns, and later shuts the VM down every hour. A restore does not reset
-that clock, since it restores the install date with everything else.
-`slmgr /rearm` inside the VM starts another 90 days, a limited number of
-times, and it lasts only if a new `clean-windows` checkpoint captures it.
-`recertify-checkpoint.ps1 -Rearm` does both:
-[Making a new checkpoint](#making-a-new-checkpoint), below. Every
-`recertify.ps1` run prints the days and the rearms left, and warns under 30
-days.
-
-The licence state of the `clean-windows` checkpoint, read on 2026-11-22 with
-`slmgr /dlv` and `slmgr /xpr` after a restore:
-
-| | |
-| --- | --- |
-| Installed | 2026-10-22 |
-| Licence expires | 2027-01-20 |
-| Rearms remaining | 2 |
-
-A rearm starts 90 days from the day it runs, so an early one throws the
-remaining days away. With 30 days left as the earliest point worth doing it,
-that is 2026-12-21. Update this table whenever a rearm is captured in a new
-checkpoint: `recertify-checkpoint.ps1 -Rearm` ends by printing the new
-numbers.
-
-The two rearms are all this VM has. Each done just before expiry, they carry
-it to about 2027-04-20 and then about 2027-07-19. After that nothing extends
-the licence: restoring an older checkpoint does not, because it has the same
-install date. The VM then has to be made again from the evaluation ISO, which
-starts a new 90 days. This README gives the VM's settings above but not the
-steps to build it, so write them down when that is next done.
-
-Two traps: connect with `vmconnect` **before** starting the VM, or the
-"press any key to boot from CD" prompt expires and you land at
-"No operating system was loaded". And every Hyper-V cmdlet needs elevation —
-unelevated they return *empty lists* rather than access-denied, so a checkpoint
-can appear not to exist when it does.
-
-**Automatic updates are turned off in the checkpoint.** A restored VM is as
-old as its checkpoint, and Windows starts installing what it has missed. An
-update that goes in while the rebuild runs makes script 11 fail (see the fourth
-certification, below), so whether a run passed depended on timing. The
-checkpoint carries the policy that stops Windows scanning and installing by
-itself:
-
-```powershell
-New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -Force | Out-Null
-Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -Name NoAutoUpdate -Value 1 -Type DWord
-```
-
-The Windows Update service is left alone, because script 11 installs the
-OpenSSH server through it; with the policy set, that install still works.
-`recertify-checkpoint.ps1` sets the policy again in every checkpoint it makes,
-and `recertify.ps1` warns when the VM it restored does not have it. This
-makes the VM unlike a new machine in one respect, on purpose: a new machine can
-hit the same failure, and [Rebuild from nothing](#rebuild-from-nothing) says
-what to do then.
-
-The current `clean-windows` was taken on 2026-11-20 from the checkpoint of
-2026-10-22, which is kept as `clean-windows-2026-10-22`, with nothing changed
-but that policy. It still carries October's Windows, and a restart that was
-pending when the first checkpoint was taken; rebuilds have always passed with
-that.
-
-#### Making a new checkpoint
-
-One command on sophon, elevated, makes a new `clean-windows` from the current
-one and keeps the old one under a dated name. Not while a certification is
-running: the two share the VM, and each refuses to start beside the other.
-
-```powershell
-& "$HOME\.local\bin\recertify-checkpoint.ps1"           # a new clean-windows from the current one
-& "$HOME\.local\bin\recertify-checkpoint.ps1" -Rearm    # the same, with the licence extended first
-```
-
-It restores the source checkpoint, sets the update policy, checks the state,
-waits for Windows' servicing to go quiet, and takes the checkpoint. It takes
-six or seven minutes, with or without `-Rearm`, about half of it the wait. It
-takes no checkpoint unless all of this holds:
-
-- `certuser` is signed in,
-- chezmoi is not installed and its source folder does not exist,
-- the OpenSSH server capability is not present,
-- the update policy reads back as set,
-- automatic sign-in is off and no password is stored for it, and
-- no `TiWorker` process has run for a full minute, within 20 minutes. A
-  checkpoint taken while servicing is busy resumes in the middle of that work
-  on every restore.
-
-Those checks do not prove the VM is clean. They look for three things out of
-everything a rebuild installs. The new checkpoint is clean because its source
-was, which is why the script names the source and when it was made.
-
-The new checkpoint is taken under a temporary name. Only then is the old
-`clean-windows` renamed to `clean-windows-<the date it was made>`, with the
-time added if that name is taken, and the new one given its name. If taking
-the checkpoint fails, `clean-windows` is still the old one and `recertify.ps1`
-still works.
-
-**It never deletes a checkpoint.** Each one kept holds a memory image of the
-VM and a differencing disk. The script ends by listing the checkpoints, each
-one's parent, and the size of the VM's folder. Removing old ones is a decision
-for a person: `Remove-VMCheckpoint -VMName sophon-cert -Name <name>`.
-
-**`-Rearm` extends the licence first.** A rearm needs a restart, and a restart
-ends the signed-in session the checkpoint depends on. Automatic sign-in is the
-only way back to a signed-in desktop without a person, so the script turns it
-on for the one restart and off again. While it runs, the VM:
-
-1. has its licence read. The script stops if no rearm is left, and if more
-   than 30 days remain unless `-Force` is given;
-2. gets automatic sign-in for `certuser`, with the password in the registry;
-3. runs `slmgr /rearm`;
-4. is shut down and started, and signs `certuser` in by itself;
-5. has its licence read again. The script stops unless the days went up and
-   the rearms went down by one;
-6. has automatic sign-in turned off and the stored password removed.
-
-The checks above then confirm that automatic sign-in is off. It is turned off
-so that the checkpoint matches a new machine, which has none, not to keep the
-password secret: the password opens nothing but this VM and is in a plain file
-on sophon already. A checkpoint captures memory, so removing the registry
-value does not prove the password is absent from the checkpoint. That is
-accepted.
-
-The restart changes more than the licence: it finishes whatever restart was
-pending in the source. The script prints whether one was pending before and
-after.
-
-To try a new checkpoint before it replaces the real one, give it another
-name, and certify from that:
-
-```powershell
-& "$HOME\.local\bin\recertify-checkpoint.ps1" -NewName clean-windows-test
-& "$HOME\.local\bin\recertify.ps1" -Checkpoint clean-windows-test
-```
-
-A tag records which checkpoint the VM was restored from, so a run from a test
-checkpoint says so.
-
-When there is no VM, or no clean checkpoint at all, none of this applies: the
-VM has to be made again from the evaluation ISO, as the paragraphs above
-describe.
-
 ### The second certification: shared Ruby toolchains (November 2026)
 
 Replacing script 06 with the shared toolchains changed what a rebuild does, so
@@ -2888,6 +2889,9 @@ The procedure lives with the other procedures:
 **[Re-certify the rebuild](#re-certify-the-rebuild)**. Keep the VM and its
 `clean-windows` checkpoint — reverting costs seconds, rebuilding that
 environment costs an hour.
+[The certification VM](#the-certification-vm) gives the VM's settings and says
+how a new checkpoint is made from the current one. It does not give the steps
+to build the VM.
 
 ---
 
