@@ -550,282 +550,6 @@ chezmoi update --dry-run
 chezmoi update
 ```
 
-### SSH access
-
-#### Authorize a Mac
-
-Done once per Mac, mostly on the Mac.
-
-1. **Choose a passphrase.** Generate one in 1Password and save it there. The
-   Keychain copy from step 3 is lost with the Keychain, so 1Password is the
-   copy that survives a new Mac. The 1Password CLI (`op`) does it, saving to
-   your default vault. It creates the item only if none exists, because
-   1Password allows duplicate titles and `op item get` refuses a title that
-   matches two items. Re-running this reuses the passphrase the key already
-   has.
-
-   ```sh
-   op item get "sophon SSH key passphrase" > /dev/null 2>&1 ||
-     op item create --category password --title "sophon SSH key passphrase" \
-       --generate-password='letters,digits,symbols,32' > /dev/null
-   ```
-
-   Check: this prints `1`. Anything higher means duplicate items; delete the
-   extras in 1Password before step 2.
-
-   ```sh
-   op item list --categories Password | grep -c 'sophon SSH key passphrase'
-   ```
-
-   Steps 2 and 3 read the passphrase from 1Password, so it is never typed,
-   pasted or written to disk. Copying it through the clipboard fails: copying
-   the next command from this README replaces it.
-
-2. **Generate a key for sophon alone.** The passphrase is what makes a copied
-   key file useless, so never generate this key without one. `-N` puts the
-   passphrase in the process list while `ssh-keygen` runs, about a second,
-   which on a single-user Mac is acceptable. The comment names this Mac's
-   account and hostname, so each Mac's line in `administrators_authorized_keys`
-   says whose it is when you need to revoke it.
-
-   The `[ -n "$pass" ]` guard matters: if `op` fails, for example because the
-   unlock prompt was dismissed, `-N ""` would create a key with no passphrase
-   and print nothing different.
-
-   ```sh
-   pass=$(op item get "sophon SSH key passphrase" --fields label=password --reveal) &&
-     [ -n "$pass" ] &&
-     ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_sophon \
-       -C "$USER@$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]') to sophon" \
-       -N "$pass"
-   unset pass
-   ```
-
-   Check: this fails with `incorrect passphrase supplied to decrypt private
-   key`. If it prints a public key instead, the key has no passphrase; delete
-   both files and generate it again.
-
-   ```sh
-   ssh-keygen -y -P '' -f ~/.ssh/id_ed25519_sophon
-   ```
-
-   Check: this prints `match`, proving the 1Password passphrase opens the key.
-
-   ```sh
-   [ "$(ssh-keygen -y -f ~/.ssh/id_ed25519_sophon \
-          -P "$(op item get "sophon SSH key passphrase" --fields label=password --reveal)" |
-        cut -d' ' -f1-2)" = "$(cut -d' ' -f1-2 ~/.ssh/id_ed25519_sophon.pub)" ] && echo match
-   ```
-
-3. **Store the passphrase in the Keychain**, so scripts and other
-   non-interactive callers never meet a prompt. `ssh-add` gets the passphrase
-   from a throwaway askpass script that asks `op` for it; the script holds the
-   `op` command, not the passphrase.
-
-   ```sh
-   askpass=$(mktemp) && chmod 700 "$askpass" &&
-     printf '#!/bin/sh\nexec op item get "sophon SSH key passphrase" --fields label=password --reveal\n' > "$askpass" &&
-     SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force \
-       ssh-add --apple-use-keychain ~/.ssh/id_ed25519_sophon
-   rm -f "$askpass"
-   ```
-
-   Check: this prints the key's `to sophon` line. It removes the key from the
-   agent and loads it back from the Keychain, so it proves the Keychain holds
-   the passphrase, which is what survives a reboot. `ssh-add -l` alone shows
-   only what the agent holds now. Your other keys stay loaded.
-
-   ```sh
-   ssh-add -d ~/.ssh/id_ed25519_sophon &&
-     ssh-add --apple-load-keychain &&
-     ssh-add -l | grep 'to sophon'
-   ```
-
-4. **Give the Mac a host entry.** It belongs in the client's own config repo,
-   not here. On Neuromancer, follow mac-dev-config's
-   [Change a managed config](https://github.com/jcouball/mac-dev-config#change-a-managed-config)
-   playbook for `~/.ssh/config`.
-
-   First find sophon's address. On sophon, this prints the address of the
-   adapter with the default route:
-
-   ```powershell
-   (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway).IPv4Address.IPAddress
-   ```
-
-   sophon gets that address from DHCP, so reserve it for sophon in the router.
-   Without a reservation the lease can move it, and this entry stops working.
-
-   The entry, with that address in place of the placeholder:
-
-   ```text
-   Host sophon
-     HostName <sophon's address>
-     User james
-     IdentityFile ~/.ssh/id_ed25519_sophon
-     IdentitiesOnly yes
-     StrictHostKeyChecking accept-new
-     ForwardAgent no
-     WarnWeakCrypto no-pq-kex
-     UseKeychain yes
-     AddKeysToAgent yes
-     ControlMaster auto
-     ControlPath ~/.ssh/cm-%r@%h:%p
-     ControlPersist 10m
-   ```
-
-   `UseKeychain` is what lets `ssh` read the passphrase back from the Keychain
-   after a reboot; without it, anything non-interactive stops at a prompt it
-   cannot answer. `ControlMaster` keeps one connection open for ten minutes,
-   so a caller issuing dozens of short commands pays for the handshake once.
-   `accept-new` records sophon's host key on the first connection and refuses
-   one that changes later. After a rebuild of sophon, delete its old line with
-   `ssh-keygen -R <sophon's address>`. `WarnWeakCrypto no-pq-kex` is for
-   OpenSSH 10 clients, which warn on every connection that does not use a
-   post-quantum key exchange. sophon's OpenSSH for Windows 9.5 offers none,
-   and no server setting adds one. The risk, LAN traffic recorded now and
-   decrypted later, is accepted; the option turns off only that warning.
-
-   ssh takes the first value it finds for each setting, so this entry must
-   come before any settings meant for every host. Settings at the top of the
-   file outside a `Host` block apply to every host and win over this entry;
-   move them into a `Host *` block at the end of the file. Left in place, a
-   global `ForwardAgent yes` and `StrictHostKeyChecking no` would let another
-   machine on the LAN pose as sophon without a warning and receive the
-   forwarded agent, with every key in it. mac-dev-config's file is already
-   in this order.
-
-   Check: this prints sophon's address, `james`, the sophon key,
-   `stricthostkeychecking accept-new` and `forwardagent no`. `ssh -G` prints
-   the settings a connection would use without connecting, so it works before
-   sophon is set up.
-
-   ```sh
-   ssh -G sophon | grep -E '^(hostname|user|identityfile|stricthostkeychecking|forwardagent) '
-   ```
-
-5. **Add the public key line**, from a clone of the windows-dev-config repo on the Mac,
-   where the `.pub` file is. The `restrict,pty` prefix is required; the header of
-   `administrators_authorized_keys` says what each option does.
-
-   Commit only the key file, on a branch, and merge it through a pull request.
-
-   ```sh
-   cd ~/github/jcouball/dev-config/windows-dev-config
-   host=$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')
-   git switch -c "authorize-$host"
-   printf 'restrict,pty %s\n' "$(cat ~/.ssh/id_ed25519_sophon.pub)" >> administrators_authorized_keys
-   git commit administrators_authorized_keys -m "Authorize $host's SSH key"
-   git push -u origin HEAD
-   gh pr create --fill
-   ```
-
-6. **Apply on sophon**, after the pull request is merged, from an **elevated** terminal. The key file's hash is
-   in script 11, so a changed key re-runs it.
-
-   ```powershell
-   chezmoi update
-   ```
-
-7. **Check from the Mac.** All three should answer. An empty `JAVA_HOME`
-   means the session ran without the profile; see
-   [Small gotchas](#small-gotchas).
-
-   ```sh
-   ssh sophon '$PSVersionTable.PSVersion.ToString(); $env:JAVA_HOME; ruby -v'
-   ```
-
-#### Revoke a key
-
-Delete its line from `administrators_authorized_keys`, merge, and run an
-elevated `chezmoi update`. Script 11 rewrites the server's copy, so sophon
-refuses new logins with that key. It does not end connections already open,
-including a client's `ControlPersist` connection, which lasts ten minutes
-after its last use. To cut those off too, end the connection processes from
-an elevated terminal. Each connection has its own `sshd.exe`, and restarting
-the service does not touch them, so the service's own process is left alone
-and the rest are stopped. This drops every SSH session, not just the revoked
-client's:
-
-```powershell
-$service = (Get-CimInstance Win32_Service -Filter "Name='sshd'").ProcessId
-Get-Process sshd, sshd-session -ErrorAction SilentlyContinue |
-    Where-Object Id -ne $service | Stop-Process -Force
-```
-
-The key keeps working until an elevated apply succeeds: an unelevated run,
-such as topgrade's, cannot write under `C:\ProgramData`, and script 11 stops
-at its elevation check. Removing the last key leaves nobody able to log in, and
-script 11 warns to say so.
-
-#### Change sshd's config
-
-Edit `sshd_config` in the repo, merge, and run an elevated `chezmoi update`.
-Script 11 checks the repo's file before touching the server's, with `sshd -t`
-for syntax and `sshd -T` for passwords off and keys from the managed file,
-copies it into place when the server's copy differs, and restarts sshd so the
-new file is the one new connections get. Open sessions, including one running
-the apply, are not ended by the restart: each has its own `sshd.exe`, which
-keeps the config and shell it started with until it closes. A file that fails a check never reaches the
-server, which keeps running the file it was last locked with, the one
-`sshd_config.applied` records. An edit made directly in
-`C:\ProgramData\ssh\sshd_config` lasts until the next elevated apply.
-
-#### Bump sshd's pwsh
-
-When the weekly topgrade run warns that sshd's pwsh is behind the interactive
-one, under its `sshd pwsh drift` step, it prints the new `version` and a `gh`
-command that returns the matching `sha256`. Both go in `.chezmoidata.toml`.
-
-Each version unpacks into its own folder, `~/.local/opt/pwsh-<version>`, so a
-bump never overwrites a pwsh an SSH session is running, and open sessions can
-stay open. Script 11 switches sshd to the new folder once that pwsh starts, so
-the apply that does the bump must be **elevated**. An unelevated apply, such as
-topgrade's, unpacks the new folder but fails at script 11, and sshd keeps the
-old version until an elevated apply runs.
-
-Start a branch in the source directory, edit the two values, and apply. The git
-commands go through `chezmoi git`: `chezmoi cd` starts a new shell, so commands
-chained after it never run there.
-
-```powershell
-chezmoi git -- switch -c bump-sshd-pwsh
-code --wait "$(chezmoi source-path)\.chezmoidata.toml"
-chezmoi apply
-```
-
-Check: this prints that sshd's pwsh matches the interactive one, which also
-proves the new version runs and that sshd now starts it.
-
-```powershell
-& "$HOME\.local\bin\sshd-pwsh-drift.ps1"
-```
-
-Script 11 keeps the old folder through this apply and deletes it the next
-time it runs, with the next key change or bump. A connection a client keeps
-open between commands, which the `ControlPersist` setting in the
-[client config](#authorize-a-mac) does for ten minutes, starts the shell its
-sshd process read at login, even after `DefaultShell` changes, so deleting
-the folder at once would break that connection's next command. Folders older
-than that are deleted in the same apply unless a session is still running one.
-
-Commit only the pin, and merge it through a pull request:
-
-```powershell
-chezmoi git -- commit .chezmoidata.toml -m "sshd pwsh 7.6.7 -> 7.6.8"
-chezmoi git -- push -u origin HEAD
-gh pr create --repo jcouball/windows-dev-config --head bump-sshd-pwsh `
-  --title "sshd pwsh 7.6.7 -> 7.6.8" --body "Bump the pwsh ZIP that sshd runs."
-```
-
-After it merges, put the source directory back on `main`, or later
-`chezmoi update` runs stay on the branch:
-
-```powershell
-chezmoi git -- switch main
-chezmoi git -- pull
-```
-
 ### Main and stable
 
 A change merges to `main`. A rebuild clones `stable`. Between the two is a
@@ -1455,8 +1179,8 @@ what makes the same code correct here and on a machine with no redirection.
 This machine runs Windows' OpenSSH server, so another machine on the LAN or the
 tailnet can run commands here. Each session logs in as james, starts pwsh 7 with the managed
 profile, and so sees the same mise runtimes, `JAVA_HOME` and checkouts as a
-terminal on the desk. Script 11 sets this up. The
-[playbooks](#ssh-access) cover adding a key, revoking one, and bumping pwsh.
+terminal on the desk. Script 11 sets this up. The sections below cover
+setting up a client, replacing a key, revoking one, and bumping pwsh.
 
 ### Windows' own server, set up by a script
 
@@ -1474,7 +1198,7 @@ has, and each review found another spelling or method it missed. A copied
 file needs neither. The repo's copy states only the authentication settings
 and what differs from sshd's defaults, so everything else follows the sshd
 Windows ships. An edit on sophon is overwritten by the next elevated apply;
-the [playbook](#change-sshds-config) says where to make one.
+[Change sshd's settings](#change-sshds-settings) says where to make one.
 
 Two more files sit beside `sshd_config` on sophon. `sshd_config.applied` is
 the config the server was last locked with: script 11 writes it at the point
@@ -1696,7 +1420,159 @@ winget upgrade --id Superlogical.RexServer --source rex
 Rex keeps its state and logs in `%LOCALAPPDATA%\rex`, which the repo does not
 manage.
 
-### Connecting from sophon to another machine
+### Set up a client
+
+The key is already listed in `administrators_authorized_keys`, so a client
+needs only its own copy of the private half. Nothing changes on sophon. The
+client is the primary development machine: set one up when a machine takes
+that role.
+
+1. **Save the private key.** On the client, save the private key from the
+   `id_ed25519_sophon` item in 1Password to `~/.ssh/id_ed25519_sophon`, and
+   make it readable by its owner alone. ssh refuses a private key file that
+   others can read. Delete any `id_ed25519_sophon.pub` left beside it from
+   an earlier key: `ssh-keygen` reads a `.pub` file in place of the key it
+   sits beside, so an old one makes the check in step 3 look for the old
+   key.
+
+   ```sh
+   rm -f ~/.ssh/id_ed25519_sophon.pub
+   chmod 600 ~/.ssh/id_ed25519_sophon
+   ```
+
+2. **Give the copy its passphrase, on a client that travels.** The passphrase
+   is what makes a copied key file useless. On a client that stays at home
+   the copy has none: skip this step and the next. The passphrase is in the
+   1Password item "sophon SSH key passphrase". `-N` puts it in the process
+   list while `ssh-keygen` runs, about a second, which on a single-user Mac
+   is acceptable.
+
+   The `[ -n "$pass" ]` guard matters: if `op` fails, for example because the
+   unlock prompt was dismissed, `-N ""` would leave the copy with no
+   passphrase and print nothing different.
+
+   ```sh
+   pass=$(op item get "sophon SSH key passphrase" --fields label=password --reveal) &&
+     [ -n "$pass" ] &&
+     ssh-keygen -p -f ~/.ssh/id_ed25519_sophon -P '' -N "$pass"
+   unset pass
+   ```
+
+   A copy that already has a passphrase is left as it is: the command stops
+   with `incorrect passphrase supplied to decrypt private key`.
+
+   This step and the next read the passphrase from 1Password, so it is never
+   typed, pasted or written to disk. Copying it through the clipboard fails:
+   copying the next command from this README replaces it.
+
+   Check: this fails with `incorrect passphrase supplied to decrypt private
+   key`. If it prints a public key instead, the copy has no passphrase.
+
+   ```sh
+   ssh-keygen -y -P '' -f ~/.ssh/id_ed25519_sophon
+   ```
+
+3. **Store the passphrase in the Keychain**, on a Mac, so scripts and other
+   non-interactive callers never meet a prompt. `ssh-add` gets the passphrase
+   from a throwaway askpass script that asks `op` for it; the script holds the
+   `op` command, not the passphrase.
+
+   ```sh
+   askpass=$(mktemp) && chmod 700 "$askpass" &&
+     printf '#!/bin/sh\nexec op item get "sophon SSH key passphrase" --fields label=password --reveal\n' > "$askpass" &&
+     SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force \
+       ssh-add --apple-use-keychain ~/.ssh/id_ed25519_sophon
+   rm -f "$askpass"
+   ```
+
+   Check: this prints the key's line from the agent. It removes the key from
+   the agent and loads it back from the Keychain, so it proves the Keychain
+   holds the passphrase, which is what survives a reboot. `ssh-add -l` alone
+   shows only what the agent holds now. Your other keys stay loaded.
+
+   ```sh
+   ssh-add -d ~/.ssh/id_ed25519_sophon &&
+     ssh-add --apple-load-keychain &&
+     ssh-add -l | grep -F "$(ssh-keygen -lf ~/.ssh/id_ed25519_sophon | awk '{print $2}')"
+   ```
+
+4. **Give the client a host entry.** A Mac set up from mac-dev-config and a
+   machine set up from ubuntu-dev-config already have it. On another client,
+   add it to `~/.ssh/config`:
+
+   ```text
+   Host sophon
+     HostName sophon
+     User james
+     IdentityFile ~/.ssh/id_ed25519_sophon
+     IdentitiesOnly yes
+     StrictHostKeyChecking accept-new
+     ForwardAgent no
+     WarnWeakCrypto no-pq-kex
+     UseKeychain yes
+     AddKeysToAgent yes
+     ControlMaster auto
+     ControlPath ~/.ssh/cm-%r@%h:%p
+     ControlPersist 10m
+   ```
+
+   `sophon` is the name sophon has on the tailnet, so the entry works from
+   anywhere the client has a network. It needs Tailscale running on the
+   client and on sophon: see [Tailscale](#tailscale). With it off at either
+   end, name sophon's LAN address from a client on the LAN:
+   `ssh -o HostName=<sophon's address> sophon`. On sophon, this prints the
+   address of the adapter with the default route:
+
+   ```powershell
+   (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway).IPv4Address.IPAddress
+   ```
+
+   sophon gets that address from DHCP, so reserve it for sophon in the router.
+   Without a reservation the lease can move it.
+
+   `UseKeychain` is for a Mac: leave the line out elsewhere, where ssh stops
+   at it with `Bad configuration option`. It is what lets `ssh` read the
+   passphrase back from the Keychain after a reboot; without it, anything
+   non-interactive stops at a prompt it cannot answer. `ControlMaster` keeps one connection open for ten minutes,
+   so a caller issuing dozens of short commands pays for the handshake once.
+   `accept-new` records sophon's host key on the first connection and refuses
+   one that changes later. After a rebuild of sophon, delete its old line with
+   `ssh-keygen -R sophon`. `WarnWeakCrypto no-pq-kex` is for
+   OpenSSH 10 clients, which warn on every connection that does not use a
+   post-quantum key exchange. sophon's OpenSSH for Windows 9.5 offers none,
+   and no server setting adds one. The risk, LAN traffic recorded now and
+   decrypted later, is accepted; the option turns off only that warning.
+
+   ssh takes the first value it finds for each setting, so this entry must
+   come before any settings meant for every host. Settings at the top of the
+   file outside a `Host` block apply to every host and win over this entry;
+   move them into a `Host *` block at the end of the file. Left in place, a
+   global `ForwardAgent yes` and `StrictHostKeyChecking no` would let another
+   machine on the LAN pose as sophon without a warning and receive the
+   forwarded agent, with every key in it. mac-dev-config's file is already
+   in this order.
+
+   Check: this prints `hostname sophon`, `user james`, the sophon key,
+   `stricthostkeychecking accept-new` and `forwardagent no`. `ssh -G` prints
+   the settings a connection would use without connecting, so it works before
+   sophon is reachable.
+
+   ```sh
+   ssh -G sophon | grep -E '^(hostname|user|identityfile|stricthostkeychecking|forwardagent) '
+   ```
+
+5. **Check from the client.** All three should answer. An empty `JAVA_HOME`
+   means the session ran without the profile; see
+   [Small gotchas](#small-gotchas). `ControlPath=none` makes ssh log in
+   afresh. Without it the command can travel over a connection `ControlPersist`
+   has kept open, which after [Replace a key](#replace-a-key) is one the old
+   key opened, and it would answer whether or not the new key works.
+
+   ```sh
+   ssh -o ControlPath=none sophon '$PSVersionTable.PSVersion.ToString(); $env:JAVA_HOME; ruby -v'
+   ```
+
+### Connect from sophon to another machine
 
 sophon can open `neuromancer`, `cortex` and `rama` by name once it holds the
 key for that machine. The private keys are kept on the primary development
@@ -1823,6 +1699,136 @@ sophon that logged in with a key:
   `known_hosts` and refuses a different one later. Without it the first
   connection asks, and in an ssh session nobody can answer.
 
+### Replace a key
+
+Replacing the key locks out every machine that holds a copy, normally only
+the primary development machine, until it has the new private half. The steps
+are for a Mac with the 1Password CLI (`op`).
+
+1. **Choose a passphrase.** Generate one in 1Password and save it there. The
+   copy a Mac keeps in its Keychain is lost with the Keychain, so 1Password
+   is the copy that survives a new Mac. The 1Password CLI (`op`) does it, saving to
+   your default vault. It creates the item only if none exists, because
+   1Password allows duplicate titles and `op item get` refuses a title that
+   matches two items. Re-running this reuses the passphrase the key already
+   has.
+
+   ```sh
+   op item get "sophon SSH key passphrase" > /dev/null 2>&1 ||
+     op item create --category password --title "sophon SSH key passphrase" \
+       --generate-password='letters,digits,symbols,32' > /dev/null
+   ```
+
+   Check: this prints `1`. Anything higher means duplicate items; delete the
+   extras in 1Password before step 2.
+
+   ```sh
+   op item list --categories Password | grep -c 'sophon SSH key passphrase'
+   ```
+
+   Step 2 reads the passphrase from 1Password, so it is never typed, pasted
+   or written to disk. Copying it through the clipboard fails: copying the
+   next command from this README replaces it.
+
+2. **Generate the new key.** The passphrase is what makes a copied key file
+   useless, so never generate this key without one. `-N` puts the passphrase
+   in the process list while `ssh-keygen` runs, about a second, which on a
+   single-user Mac is acceptable. The comment names the account and the Mac
+   that made the key. `ssh-keygen` asks before it writes over the old key
+   file: answer `y`.
+
+   The `[ -n "$pass" ]` guard matters: if `op` fails, for example because the
+   unlock prompt was dismissed, `-N ""` would create a key with no passphrase
+   and print nothing different.
+
+   ```sh
+   pass=$(op item get "sophon SSH key passphrase" --fields label=password --reveal) &&
+     [ -n "$pass" ] &&
+     ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_sophon \
+       -C "$USER@$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]') to sophon" \
+       -N "$pass"
+   unset pass
+   ```
+
+   Check: this fails with `incorrect passphrase supplied to decrypt private
+   key`. If it prints a public key instead, the key has no passphrase; delete
+   both files and generate it again.
+
+   ```sh
+   ssh-keygen -y -P '' -f ~/.ssh/id_ed25519_sophon
+   ```
+
+   Check: this prints `match`, proving the 1Password passphrase opens the key.
+
+   ```sh
+   [ "$(ssh-keygen -y -f ~/.ssh/id_ed25519_sophon \
+          -P "$(op item get "sophon SSH key passphrase" --fields label=password --reveal)" |
+        cut -d' ' -f1-2)" = "$(cut -d' ' -f1-2 ~/.ssh/id_ed25519_sophon.pub)" ] && echo match
+   ```
+
+3. **Replace the private key in 1Password.** Put the new
+   `~/.ssh/id_ed25519_sophon` in the `id_ed25519_sophon` item, in place of
+   the old one.
+
+4. **Replace the public key line**, in a clone of the windows-dev-config repo
+   on the Mac. The `restrict,pty` prefix is required; the header of
+   `administrators_authorized_keys` says what each option does. This prints
+   the new line:
+
+   ```sh
+   cd ~/github/jcouball/dev-config/windows-dev-config
+   git switch -c replace-sophon-key
+   printf 'restrict,pty %s\n' "$(cat ~/.ssh/id_ed25519_sophon.pub)"
+   ```
+
+   Open `administrators_authorized_keys` and replace sophon's key line, the
+   one line that is not a comment, with it. Commit only the key file, and
+   merge it through a pull request:
+
+   ```sh
+   git commit administrators_authorized_keys -m "Replace sophon's SSH key"
+   git push -u origin HEAD
+   gh pr create --fill
+   ```
+
+5. **Apply on sophon**, after the pull request is merged, from an
+   **elevated** terminal. The key file's hash is in script 11, so a changed
+   key re-runs it. Run it at the machine or over a session that is already
+   open, because the old key stops working once script 11 has rewritten the
+   server's copy.
+
+   ```powershell
+   chezmoi update
+   ```
+
+6. **Set the clients up again.** On the Mac that made the key, the new file
+   is in place with its passphrase: do steps 3 to 5 of
+   [Set up a client](#set-up-a-client). On each other machine that held the
+   old key, do all of it.
+
+### Revoke a key
+
+Delete its line from `administrators_authorized_keys`, merge, and run an
+elevated `chezmoi update`. Script 11 rewrites the server's copy, so sophon
+refuses new logins with that key. It does not end connections already open,
+including a client's `ControlPersist` connection, which lasts ten minutes
+after its last use. To cut those off too, end the connection processes from
+an elevated terminal. Each connection has its own `sshd.exe`, and restarting
+the service does not touch them, so the service's own process is left alone
+and the rest are stopped. This drops every SSH session, not just the revoked
+client's:
+
+```powershell
+$service = (Get-CimInstance Win32_Service -Filter "Name='sshd'").ProcessId
+Get-Process sshd, sshd-session -ErrorAction SilentlyContinue |
+    Where-Object Id -ne $service | Stop-Process -Force
+```
+
+The key keeps working until an elevated apply succeeds: an unelevated run,
+such as topgrade's, cannot write under `C:\ProgramData`, and script 11 stops
+at its elevation check. Removing the last key leaves nobody able to log in, and
+script 11 warns to say so.
+
 ### Change the primary development machine
 
 One machine at a time is the primary development machine: the one the
@@ -1852,7 +1858,7 @@ be copied from one to the other.
 
 1. Give it the key of each other machine, and choose for each copy whether it
    keeps its passphrase:
-   [Connecting from sophon to another machine](#connecting-from-sophon-to-another-machine).
+   [Connect from sophon to another machine](#connect-from-sophon-to-another-machine).
 2. In a terminal at sophon's desktop, run `gh auth login`. The login goes into
    Credential Manager, which an ssh session cannot reach: see
    [What a session cannot do](#what-a-session-cannot-do). So `gh` works at
@@ -1869,6 +1875,74 @@ be copied from one to the other.
 development machine, in this section and wherever it says "which is
 Neuromancer": change those. Then update the 1Password secure note "Lost or
 stolen machine, and drive disposal", which lists what each machine holds.
+
+### Change sshd's settings
+
+Edit `sshd_config` in the repo, merge, and run an elevated `chezmoi update`.
+Script 11 checks the repo's file before touching the server's, with `sshd -t`
+for syntax and `sshd -T` for passwords off and keys from the managed file,
+copies it into place when the server's copy differs, and restarts sshd so the
+new file is the one new connections get. Open sessions, including one running
+the apply, are not ended by the restart: each has its own `sshd.exe`, which
+keeps the config and shell it started with until it closes. A file that fails a check never reaches the
+server, which keeps running the file it was last locked with, the one
+`sshd_config.applied` records. An edit made directly in
+`C:\ProgramData\ssh\sshd_config` lasts until the next elevated apply.
+
+### Bump sshd's pwsh
+
+When the weekly topgrade run warns that sshd's pwsh is behind the interactive
+one, under its `sshd pwsh drift` step, it prints the new `version` and a `gh`
+command that returns the matching `sha256`. Both go in `.chezmoidata.toml`.
+
+Each version unpacks into its own folder, `~/.local/opt/pwsh-<version>`, so a
+bump never overwrites a pwsh an SSH session is running, and open sessions can
+stay open. Script 11 switches sshd to the new folder once that pwsh starts, so
+the apply that does the bump must be **elevated**. An unelevated apply, such as
+topgrade's, unpacks the new folder but fails at script 11, and sshd keeps the
+old version until an elevated apply runs.
+
+Start a branch in the source directory, edit the two values, and apply. The git
+commands go through `chezmoi git`: `chezmoi cd` starts a new shell, so commands
+chained after it never run there.
+
+```powershell
+chezmoi git -- switch -c bump-sshd-pwsh
+code --wait "$(chezmoi source-path)\.chezmoidata.toml"
+chezmoi apply
+```
+
+Check: this prints that sshd's pwsh matches the interactive one, which also
+proves the new version runs and that sshd now starts it.
+
+```powershell
+& "$HOME\.local\bin\sshd-pwsh-drift.ps1"
+```
+
+Script 11 keeps the old folder through this apply and deletes it the next
+time it runs, with the next key change or bump. A connection a client keeps
+open between commands, which the `ControlPersist` setting in the
+[client config](#set-up-a-client) does for ten minutes, starts the shell its
+sshd process read at login, even after `DefaultShell` changes, so deleting
+the folder at once would break that connection's next command. Folders older
+than that are deleted in the same apply unless a session is still running one.
+
+Commit only the pin, and merge it through a pull request:
+
+```powershell
+chezmoi git -- commit .chezmoidata.toml -m "sshd pwsh 7.6.7 -> 7.6.8"
+chezmoi git -- push -u origin HEAD
+gh pr create --repo jcouball/windows-dev-config --head bump-sshd-pwsh `
+  --title "sshd pwsh 7.6.7 -> 7.6.8" --body "Bump the pwsh ZIP that sshd runs."
+```
+
+After it merges, put the source directory back on `main`, or later
+`chezmoi update` runs stay on the branch:
+
+```powershell
+chezmoi git -- switch main
+chezmoi git -- pull
+```
 
 ---
 
@@ -1895,7 +1969,7 @@ a certification can be recorded as a tag from an ssh session
 The key has no passphrase because the push runs with nobody there to type one.
 The ssh-agent could not hold it for that push: after a restart the agent gives
 up no key until someone signs in at the desktop, as
-[Connecting from sophon to another machine](#connecting-from-sophon-to-another-machine)
+[Connect from sophon to another machine](#connect-from-sophon-to-another-machine)
 says, and the push uses the ssh that Git for Windows ships, which does not use
 the Windows agent.
 
@@ -2934,7 +3008,7 @@ this repo is public.
   runs in its own `sshd.exe`, a child of the service that outlives it. A
   restart changes what new connections get; a session open across it keeps
   the old config and the old `DefaultShell`. To end sessions, stop those
-  processes, as the [revoke playbook](#revoke-a-key) does. Three reviewers
+  processes, as [Revoke a key](#revoke-a-key) does. Three reviewers
   and one author assumed otherwise before the apply was run.
 - **`sshd -t` and `sshd -T` hang on a rejected config when stderr is a pipe.**
   OpenSSH for Windows 9.5 never returns from either when it has an error to

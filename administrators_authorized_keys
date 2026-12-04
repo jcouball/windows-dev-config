@@ -5,21 +5,21 @@
 # that file, not ~/.ssh/authorized_keys, for any account in the Administrators
 # group, and james is one.
 #
-# PUBLIC KEYS ONLY. This repo is public. The private half stays on the machine
-# that generated it and is never committed anywhere.
+# PUBLIC KEYS ONLY. This repo is public. The private half is kept in 1Password
+# and on the primary development machine, and is never committed anywhere.
 #
 # One key per line, with these options in front of it:
 #
 #   restrict   no port, agent or X11 forwarding, no pty.
 #   pty        gives back the pty, so `ssh sophon` works by hand.
 #
-# Generate each key on its client WITH a passphrase. Follow "Authorize a Mac"
-# in the README: its commands refuse to make a key without one, and check the
-# result. A copy of the key on a machine that travels keeps the passphrase,
-# which is what makes a stolen copy of the file useless; a copy on a machine
-# that stays at home has none. No from= address restriction: the firewall
-# already limits logins to the LAN and the tailnet, and from= would lock a
-# client out whenever its address changed.
+# Generate the key WITH a passphrase. Follow "Replace a key" in the README:
+# its commands refuse to make a key without one, and check the result. A copy
+# of the key on a machine that travels keeps the passphrase, which is what
+# makes a stolen copy of the file useless; a copy on a machine that stays at
+# home has none. No from= address restriction: the firewall already limits
+# logins to the LAN and the tailnet, and from= would lock a client out
+# whenever its address changed.
 #
 # Add a line of this form below:
 #

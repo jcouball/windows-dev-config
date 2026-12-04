@@ -283,7 +283,7 @@ gave. Read it before changing the script, and run those cases again.
 | 05 `terminal_default_profile` | #7 |
 | 06 `ruby_toolchains`, `ruby-toolchains.ps1`, `ruby-toolchains-packages.sh` | #9, #21 |
 | 08 `git_unix_tools_path` | #6 |
-| 11 `openssh_server`, `sshd-pwsh-drift.ps1` | #1; its tailnet rule check: `tests\openssh-server.tests.ps1` and #37 |
+| 11 `openssh_server`, `sshd-pwsh-drift.ps1` | #1; its tailnet rule check: `tests\openssh-server.tests.ps1` and #37; its reading of the key file after a changed comment: #65 |
 | 12 `winget_pin_edge` | #2, #9 |
 | 13 `register_fonts`, 14 `terminal_font` | #15 |
 | `recertify.ps1`, `recertify-step.ps1`, `recertify-checks.ps1` | #25; copying winget's logs out of the VM: #45 |
