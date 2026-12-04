@@ -9,6 +9,15 @@ rust = "1.97.1"
 actionlint = "1.7.12"
 shellcheck = "0.12.0"
 lychee = "0.24.2"
+"npm:markdownlint-cli" = "0.50.1"
+
+# mise installs an npm package by calling npm, not with the installer built
+# into mise. The built-in one makes node_modules out of junctions, and on
+# sophon Windows refuses to follow them ("The path cannot be traversed because
+# it contains an untrusted mount point"), so markdownlint could not start and
+# `mise ls` showed it as missing.
+[settings]
+npm.shell_out = true
 
 # After every `mise install`, link any Ruby that has no MSYS2 toolchain yet to
 # the shared one for its gcc version. Without this a Ruby installed outside a

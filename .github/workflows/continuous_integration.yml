@@ -31,7 +31,7 @@ jobs:
       # The newest release of each, as the machines get them: topgrade keeps
       # chezmoi current on sophon. Put first on the PATH, ahead of whatever
       # the runner image has.
-      - name: Install the newest chezmoi, shellcheck and lychee
+      - name: Install the newest chezmoi, shellcheck, lychee and markdownlint
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,6 +56,9 @@ jobs:
             $exe.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
             & $exe.FullName --version
           }
+          npm install --global --no-fund --no-audit markdownlint-cli
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install markdownlint.' }
+          markdownlint --version
 
       # Windows PowerShell, not pwsh: the script parses with the parser of the
       # PowerShell that runs it, and chezmoi starts scripts with 5.1.

@@ -62,13 +62,14 @@ function Test-Outcome {
 # --- runtimes -------------------------------------------------------------
 
 # The number of tools is read from the deployed config, so adding a tool does
-# not make this check wrong.
+# not make this check wrong. A name may have a colon in it, as
+# "npm:markdownlint-cli" has.
 $miseConfig = Join-Path $HOME '.config\mise\config.toml'
 $toolCount = 0
 $inTools = $false
 foreach ($line in (Get-Content $miseConfig -ErrorAction SilentlyContinue)) {
     if ($line -match '^\s*\[') { $inTools = ($line.Trim() -eq '[tools]'); continue }
-    if ($inTools -and $line -match '^\s*["\w.-]+\s*=') { $toolCount++ }
+    if ($inTools -and $line -match '^\s*["\w.:-]+\s*=') { $toolCount++ }
 }
 
 Test-Outcome 'mise has every pinned tool' "$toolCount tools, none missing" {

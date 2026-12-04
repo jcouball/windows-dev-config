@@ -286,6 +286,28 @@ try {
         Write-Host "        exit code $($result.Code)"
     }
 
+    Test-Case 'a Markdown file that skips a heading level fails' `
+        'skipped-level.md' "# Title`n`n### Too deep`n" `
+        1 'FAIL\s+markdown\s+skipped-level\.md'
+
+    Test-Case 'a Markdown file with a line over 90 characters fails' `
+        'long-line.md' ("# Title`n`n" + ('word ' * 30).Trim() + "`n") `
+        1 'FAIL\s+markdown\s+long-line\.md'
+
+    # The agent files are not linted: each of these has two top-level
+    # headings, which the lint would report. Their links are still checked.
+    Test-Case 'a CLAUDE.md is not linted' `
+        'tests\CLAUDE.md' "# One`n`n# Two`n" `
+        0 'ok\s+links\s+tests/CLAUDE\.md'
+
+    Test-Case 'a file under dot_claude is not linted' `
+        'dot_claude\extra.md' "# One`n`n# Two`n" `
+        0 'ok\s+links\s+dot_claude/extra\.md'
+
+    Test-Case 'a broken link in an agent file still fails' `
+        'dot_claude\broken.md' "# One`n`n[gone](#no-such-heading)`n" `
+        1 'FAIL\s+links\s+dot_claude/broken\.md'
+
     # A tracked file deleted and not staged is still in git's list. It is
     # left out, and is not a failure.
     $gone = Join-Path $clone 'tests\openssh-server.tests.ps1'
