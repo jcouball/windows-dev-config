@@ -8,6 +8,7 @@ go = "1.26.5"
 rust = "1.97.1"
 actionlint = "1.7.12"
 shellcheck = "0.12.0"
+lychee = "0.24.2"
 
 # After every `mise install`, link any Ruby that has no MSYS2 toolchain yet to
 # the shared one for its gcc version. Without this a Ruby installed outside a

@@ -13,6 +13,10 @@
 #             exception is a `# shellcheck` comment beside the line.
 #   validate  every *.toml, *.json, *.yml and *.yaml, the rendered ones
 #             included, by having chezmoi read it
+#   links     every *.md, with lychee, as .lychee.toml says: a link to a file
+#             in this repository, and a link to a heading, in the same file
+#             or another. A web address, another repository included, is not
+#             followed.
 #
 # It applies nothing and changes nothing outside a folder of its own under the
 # temporary directory, which it removes. Rendering reads this machine: scripts
@@ -25,10 +29,11 @@
 # README says more.
 #
 # GitHub Actions runs this on every pull request
-# (.github\workflows\continuous_integration.yml). It needs git, chezmoi and
-# shellcheck on the PATH, and stops if one is missing: a step that is left out
-# where its tool is not installed lets a local run pass that the pull
-# request's run then fails. mise installs shellcheck on sophon.
+# (.github\workflows\continuous_integration.yml). It needs git, chezmoi,
+# shellcheck and lychee on the PATH, and stops if one is missing: a step that
+# is left out where its tool is not installed lets a local run pass that the
+# pull request's run then fails. mise installs shellcheck and lychee on
+# sophon.
 #
 # Each file prints "ok" or "FAIL". The exit code is 1 if anything failed.
 
@@ -95,21 +100,28 @@ $Root = (Resolve-Path -LiteralPath $Root).Path
 
 $git = Find-Tool 'git'
 $chezmoi = Find-Tool 'chezmoi'
-$shellcheck = Find-Tool 'shellcheck'
 if (-not $git) { Write-Host 'FAIL  git is not on the PATH.'; exit 1 }
 if (-not $chezmoi) { Write-Host 'FAIL  chezmoi is not on the PATH.'; exit 1 }
-if (-not $shellcheck) {
-    Write-Host 'FAIL  shellcheck is not on the PATH. On sophon mise installs it: mise install'
-    exit 1
+
+# The tools mise installs on sophon. Being on the PATH is not enough: mise's
+# shim for a tool is there from the first install, and fails when no version
+# of the tool is set.
+function Find-MiseTool([string]$Name) {
+    $path = Find-Tool $Name
+    if (-not $path) {
+        Write-Host "FAIL  $Name is not on the PATH. On sophon mise installs it: mise install"
+        exit 1
+    }
+    $version = Invoke-Tool $path @('--version')
+    if ($version.Code -ne 0) {
+        Write-Host "FAIL  $Name is at $path and does not run:"
+        Write-Host $version.Text
+        exit 1
+    }
+    $path
 }
-# Being on the PATH is not enough: mise's shim for a tool is there from the
-# first install, and fails when no version of the tool is set.
-$version = Invoke-Tool $shellcheck @('--version')
-if ($version.Code -ne 0) {
-    Write-Host "FAIL  shellcheck is at $shellcheck and does not run:"
-    Write-Host $version.Text
-    exit 1
-}
+$shellcheck = Find-MiseTool 'shellcheck'
+$lychee = Find-MiseTool 'lychee'
 
 # Git's own bash. `bash` on the PATH is not it on sophon: that one is the WSL
 # launcher. Git says where it keeps its programs, a few folders below its
@@ -267,6 +279,29 @@ try {
         } else {
             Write-Ok 'validate' $item.Name
         }
+    }
+
+    # --- links ----------------------------------------------------------------
+    # Each file is named to lychee, so a run here reads what the pull
+    # request's run reads and nothing else in the folder. What it says of a
+    # failure is cut down to the lines that name a link, with the checkout's
+    # own address taken off the front.
+    $markdown = @($toCheck | Where-Object { $_.Path -like '*.md' })
+    $rootAddress = 'file:///' + ($Root -replace '\\', '/') + '/'
+    foreach ($item in $markdown) {
+        $result = Invoke-Tool $lychee @('--config', (Join-Path $Root '.lychee.toml'), $item.Path)
+        if ($result.Code -eq 0) {
+            Write-Ok 'links' $item.Name
+        } else {
+            $why = ($result.Text -split "`r?`n" |
+                    Where-Object { $_ -match '^\[ERROR\]|^Error|error:' } |
+                    ForEach-Object { $_.Replace($rootAddress, '') }) -join "`n"
+            if (-not $why.Trim()) { $why = $result.Text }
+            Write-Fail 'links' $item.Name $why
+        }
+    }
+    if ($markdown.Count -eq 0) {
+        Write-Fail 'links' '*.md' 'git lists no Markdown file, so no link was checked.'
     }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
