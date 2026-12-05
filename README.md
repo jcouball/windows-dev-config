@@ -6,9 +6,9 @@ development. Managed with [chezmoi](https://chezmoi.io).
 Companion to [jcouball/mac-dev-config](https://github.com/jcouball/mac-dev-config) (macOS)
 and [jcouball/ubuntu-dev-config](https://github.com/jcouball/ubuntu-dev-config) (Ubuntu).
 This repo is scoped to one machine deliberately. It has no OS templating, so
-every file is the file. The cost is that `.gitconfig`, `.tool-versions` and
-`topgrade.toml` now exist in two repos and will drift. The benefit is that
-nothing here needs a conditional.
+every file is the file. The cost is that `topgrade.toml` and
+`~/.claude/CLAUDE.md` exist in all three repos and will drift. The benefit is
+that nothing here needs a conditional.
 
 The three are worked on together in
 [jcouball/dev-config](https://github.com/jcouball/dev-config), the workspace
@@ -530,7 +530,8 @@ code --install-extension <publisher.name>
 code --list-extensions
 ```
 
-**Settings Sync owns these.** Install normally and it propagates to the Mac.
+**Settings Sync owns these.** Install normally. The Macs' extensions do not
+come from here: mac-dev-config's `.Brewfile` owns them.
 Do not also keep an extension list here, because running both produces
 conflicts with no arbiter.
 
@@ -2166,7 +2167,7 @@ chezmoi git -- pull
 `chezmoi update` fetches this repo over https with no credential, because the
 repo is public. A push needs one, and an ssh session has none. `gh` and Git
 Credential Manager both keep their GitHub login in Credential Manager, which
-stays locked in a session that logged in with a key.
+shows no saved credentials in a session that logged in with a key.
 [Small gotchas](#small-gotchas) has the reason.
 
 So sophon has a deploy key, an ssh key that GitHub accepts for this repo alone,
@@ -2359,7 +2360,7 @@ at the top.
    `gh auth login`. Neither will be on `PATH` in an already-running process.
    Restart the terminal, or in VS Code restart the editor, since new terminal
    tabs inherit the editor's stale environment.
-3. **Create the repo.** `gh repo create jcouball/windows-dev-config --private`
+3. **Create the repo.** `gh repo create jcouball/windows-dev-config --public`
 4. **Initialise.** `chezmoi init jcouball/windows-dev-config`
 5. **Set line endings before the first commit.**
    `chezmoi cd`, then
@@ -2368,7 +2369,7 @@ at the top.
    `winget export -o (chezmoi source-path)\winget-packages.json`
 7. **Add configs.** `chezmoi add ~/.gitconfig` etc.
 8. **Wire the profile via stubs**, never directly. See [Which shell](#which-shell).
-9. **Write `topgrade.toml` at `%APPDATA%`.** See the warning below.
+9. **Write `topgrade.toml` at `%APPDATA%`.** See [Two path traps](#two-path-traps).
 10. **Review, then apply.** `chezmoi diff`, then `chezmoi apply -v`
 11. **Push.** `chezmoi cd; git add -A; git commit; git push -u origin main`
 
@@ -2381,7 +2382,7 @@ at the top.
 | Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
 | Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH` and that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
-| When adding a tool | `winget install` then `winget export` | Install, then re-snapshot. Commit both together. |
+| When adding a tool | `winget install` then `Update-WingetManifest` | Install, then re-snapshot. Commit both together. |
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |
 | Monthly, or never | `chezmoi verify` | Optional audit that every managed file matches its declared state. |
 
@@ -3111,10 +3112,11 @@ this repo is public.
 - **Inside an SSH session, `pwsh` on `PATH` is still the MSIX alias**, which a
   session may not be able to start. Use `& "$PSHOME\pwsh.exe"` for a child
   shell; `$PSHOME` is the ZIP copy that sshd launched.
-- **Credential Manager is likely locked in an SSH session.** A key login hands
-  Windows no password, and the password is what unlocks DPAPI, which protects
-  Credential Manager. Expect `gh` and Git Credential Manager to fail with "A
-  specified logon session does not exist". Check with
+- **Credential Manager shows no saved credentials in an SSH session.** A key
+  login is a network logon, and `cmdkey /list` in one lists nothing. DPAPI is
+  not what fails: a `Protect` call succeeds there. Expect `gh` and Git
+  Credential Manager to fail with "A specified logon session does not exist".
+  Check with
   `ssh sophon 'gh auth status'`. Public repos clone without credentials; for
   private ones, the simplest route is to send the code from the client. Storing a
   token in plain text on sophon is the other route, and it is a by-hand
