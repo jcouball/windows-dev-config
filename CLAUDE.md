@@ -25,6 +25,6 @@ provisioning script or a change to the rebuild's own commands, once, after
 review.
 
 Certifying and recording happen on sophon (`ssh sophon`), whose chezmoi source
-follows `main`. `recertify.ps1` and `record.ps1` can both be run over ssh.
+follows `main`. `certify.ps1` and `record.ps1` can both be run over ssh.
 Never report a run that did not happen. Nothing but `record.ps1` pushes to
 `stable`.

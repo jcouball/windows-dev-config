@@ -1,29 +1,59 @@
-# Run the re-certification: rebuild the certification VM from its clean
-# checkpoint, check the result, and bring the logs back.
+# Certify the rebuild: rebuild the certification VM from its clean checkpoint,
+# check the result, and bring the logs back.
 #
-#   & "$HOME\.local\bin\recertify.ps1"                    # certify main
-#   & "$HOME\.local\bin\recertify.ps1" -Branch my-branch  # certify a branch before it merges
+#   & "$HOME\.local\bin\certify.ps1"                    # certify main
+#   & "$HOME\.local\bin\certify.ps1" -Branch my-branch  # certify a pushed branch before it merges
+#   & "$HOME\.local\bin\certify.ps1" -VerifyOnly        # run verify.ps1 in the VM as the last run
+#                                                        # left it; reports the checks, never certifies
+#   & "$HOME\.local\bin\certify.ps1" -NoReplace         # stop if the VM is running; do not restore over it
+#   & "$HOME\.local\bin\certify.ps1" -NoRestore         # the whole rebuild on the VM as it stands, for
+#                                                        # trying this script; never a certification
 #
 # Run it on sophon, elevated: at the desktop from an elevated terminal, or
-# over ssh, where the session is elevated already. It takes about an hour and
-# needs nobody once it has started. See "Re-certify the rebuild" in the README.
+# over ssh, where the session is elevated already. A full run takes about an
+# hour and needs nobody once it has started. See "Re-certify the rebuild" in
+# the README.
 #
-# WHAT IT DOES
+# The options and the verdicts are the ones mac-dev-config's and
+# ubuntu-dev-config's certify.sh have. The README says where this script
+# differs from those two, and why.
 #
-#   1. Restores the VM's clean checkpoint and waits for the VM to answer.
+# WHAT A FULL RUN DOES
+#
+#   1. Asks GitHub which commit the branch is at. The VM clones from GitHub,
+#      so a branch has to be pushed.
+#   2. Restores the VM's clean checkpoint and waits for the VM to answer.
 #      Prints how long the VM's evaluation licence has left, and warns when
 #      it is under 30 days.
-#   2. Runs "Rebuild from nothing" from the README inside the VM, each part
+#   3. Runs "Rebuild from nothing" from the README inside the VM, each part
 #      in a new process, as a person would in a new terminal:
 #        install-chezmoi   winget install twpayne.chezmoi --source winget
 #        apply             chezmoi init --apply --branch <branch> <repo>  (elevated)
 #        terminal          open Windows Terminal once, then chezmoi apply twice
-#        checks            recertify-checks.ps1, in a new shell (elevated)
-#   3. Copies every log and the check results to ~\cert\<time>-<branch>,
-#      and winget's own logs to a winget folder there.
-#   4. Prints which steps and checks passed. Exit code 0 only if all did.
-#   5. Writes result.json there: the verdict, what was built and the count of
-#      checks. record.ps1 reads it to record a CERTIFIED run as a tag.
+#        verify            verify.ps1, in a new shell (elevated)
+#   4. Copies every log to ~\cert\<time>-<branch>: certify.log, one log per
+#      step with verify.log among them, and winget's own logs in a winget
+#      folder there.
+#   5. Prints which steps passed, the counts of the checks, and the verdict.
+#   6. Writes result.json there: the verdict, what was built and the counts.
+#      record.ps1 reads it to record a CERTIFIED run as a tag.
+#
+# THE VERDICT. CERTIFIED needs all of:
+#
+#   - every step ran and exited 0
+#   - the last line verify.ps1 printed is its completion record, and the
+#     record counts no failed check
+#   - the commit the VM built could be read, and is the one GitHub named
+#     before the checkpoint was restored
+#
+# Exit code 0 for CERTIFIED, 1 for NOT CERTIFIED or a run that stopped. With
+# -VerifyOnly: 0 for CHECKS PASSED, 1 for CHECKS FAILED. With -NoRestore: 2,
+# always. 64 for options that cannot go together. A parameter this script
+# does not have is refused by PowerShell before anything runs, with exit 1.
+#
+# The verify.ps1 that runs is the one the VM's own apply wrote, so the checks
+# are always the built commit's. That is why, unlike certify.sh, this script
+# does not compare a named branch with a checkout.
 #
 # ONE DEPARTURE FROM THE README. Its command clones stable, the branch that
 # holds what has been certified. This clones what is about to be: main, or the
@@ -33,7 +63,14 @@
 # Only one run at a time: a second for the same VM refuses to start.
 #
 # The VM is left running as the rebuild left it, to be looked at. The next
-# run restores the checkpoint again.
+# full run restores the checkpoint again. -NoReplace stops that: with it, the
+# run ends before anything is changed while the VM is running. Turn the VM off
+# to say it may be restored over.
+#
+# -VerifyOnly, -NoReplace AND -NoRestore all leave the checkpoint alone, and
+# differ in what they run. -VerifyOnly runs verify.ps1 and nothing else.
+# -NoRestore runs the whole rebuild again on the VM as it stands. -NoReplace
+# runs nothing at all when the VM is running, and a full run when it is off.
 #
 # HOW IT REACHES THE VM. PowerShell Direct, which needs no network: the VM's
 # firewall blocks ssh. A PowerShell Direct session has no desktop, and parts
@@ -59,6 +96,10 @@
 #
 # It runs under Windows PowerShell 5.1 and pwsh 7.
 
+# CmdletBinding, so that PowerShell refuses a parameter this script does not
+# have. Without it an unknown parameter is accepted in silence, and a mistyped
+# -VerifyOnly or -NoReplace would be a full run that restores the checkpoint.
+[CmdletBinding()]
 param(
     # A branch to build from, to certify a change before it merges.
     # Both of these end up on a command line that runs elevated in the VM, so
@@ -75,14 +116,29 @@ param(
     [int]$StallMinutes = 30,
     # No single step may take longer than this.
     [int]$StepMinutes = 120,
-    # Use the VM as it is, without restoring the checkpoint. For trying this
-    # script. Such a run is never reported as certified, whatever it finds.
-    [switch]$NoRestore
+    # Use the VM as it is, without restoring the checkpoint, and run the whole
+    # rebuild on it. For trying this script. Such a run is never reported as
+    # certified, whatever it finds.
+    [switch]$NoRestore,
+    # Run verify.ps1 in the VM as it stands, and nothing else.
+    [switch]$VerifyOnly,
+    # Stop, with nothing changed, if the VM is running.
+    [switch]$NoReplace
 )
 
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'recertify-vm.ps1')
+
+# Options that cannot go together. 64, as certify.sh exits for the same.
+if ($VerifyOnly -and ($Branch -or $NoRestore -or $NoReplace)) {
+    Write-Warning '-Branch, -NoRestore and -NoReplace are for a run that rebuilds. They mean nothing with -VerifyOnly.'
+    exit 64
+}
+if ($NoRestore -and $NoReplace) {
+    Write-Warning '-NoRestore uses the VM as it stands, and -NoReplace stops when it is running. Give one of them.'
+    exit 64
+}
 
 if (-not (Test-RecertifyElevated)) {
     Write-Warning 'Run this elevated: without that, Hyper-V shows no virtual machines.'
@@ -99,11 +155,20 @@ if (-not $lock) {
     exit 1
 }
 
+# -NoReplace: a full run restores the checkpoint over whatever the VM holds.
+# A run leaves the VM running, so a running VM is one somebody may still be
+# looking at. Asked here, before a folder is made or anything is changed.
+if ($NoReplace -and (Get-VM -Name $VMName).State -eq 'Running') {
+    Write-Warning "The VM $VMName is running and -NoReplace was given. Nothing was changed. To let a run restore over it, turn it off: Stop-VM -Name $VMName"
+    exit 1
+}
+
+$targetBranch = if ($Branch) { $Branch } else { 'main' }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$label = if ($Branch) { $Branch -replace '[^\w.-]', '-' } else { 'main' }
+$label = if ($VerifyOnly) { 'verify-only' } else { $targetBranch -replace '[^\w.-]', '-' }
 $out = Join-Path $OutRoot "$stamp-$label"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-$hostLog = Join-Path $out 'recertify.log'
+$hostLog = Join-Path $out 'certify.log'
 
 function Write-Line {
     param([string]$Text)
@@ -119,12 +184,56 @@ function Invoke-InVM {
     Invoke-Command -VMName $VMName -Credential $Credential -ScriptBlock $Script -ArgumentList $Arguments
 }
 
-Write-Line "Re-certifying $Repo, branch $(if ($Branch) { $Branch } else { 'main' }), on $VMName"
+if ($VerifyOnly) {
+    Write-Line "Running verify.ps1 on $VMName as it stands: this run certifies nothing"
+} else {
+    Write-Line "Certifying $Repo, branch $targetBranch, on $VMName"
+}
 Write-Line "Results: $out"
+
+# What the VM is about to build, asked of GitHub before anything is restored.
+# The commit GitHub gives here is what the VM is expected to clone. A push
+# during the run changes what it gets, and comparing the two at the end is the
+# only place that would show.
+#
+# A bare owner/name is a GitHub repository, as it is to chezmoi. The ref is
+# spelled out in full and the answer filtered for that exact ref, because
+# ls-remote matches the end of a ref and would also return x/refs/heads/<name>.
+$expectedCommit = ''
+if (-not $VerifyOnly) {
+    $repoUrl = if ($Repo -match '^[\w.-]+/[\w.-]+$') { "https://github.com/$Repo.git" } else { $Repo }
+    Write-Line "Asking GitHub what $targetBranch is in $Repo"
+    # Windows PowerShell makes an error of anything git writes to stderr when
+    # it is redirected, so the preference is relaxed for the one call.
+    $preference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $refs = @(& git ls-remote $repoUrl "refs/heads/$targetBranch" 2>&1 | ForEach-Object { "$_" })
+        $lsCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $preference
+    }
+    if ($lsCode -ne 0) {
+        Write-Line "Could not read the branches of ${repoUrl}: $($refs -join ' ')"
+        exit 1
+    }
+    foreach ($ref in $refs) {
+        $parts = $ref -split '\s+'
+        if ($parts.Count -eq 2 -and $parts[1] -eq "refs/heads/$targetBranch" -and $parts[0] -match '^[0-9a-f]{40}$') { $expectedCommit = $parts[0] }
+    }
+    if (-not $expectedCommit) {
+        Write-Line "Branch $targetBranch is not on GitHub in $Repo. Push it first: the VM clones from GitHub."
+        exit 1
+    }
+    Write-Line "    $targetBranch is at $expectedCommit"
+}
 
 # --- 1. the clean machine ---------------------------------------------------
 
-if ($NoRestore) {
+if ($VerifyOnly) {
+    Write-Line 'NOT restoring the checkpoint (-VerifyOnly)'
+} elseif ($NoRestore) {
     Write-Line 'NOT restoring the checkpoint (-NoRestore): this run certifies nothing'
 } else {
     Write-Line "Restoring the checkpoint $Checkpoint"
@@ -163,9 +272,14 @@ $facts = Invoke-InVM {
         Stale = [bool](Get-Command chezmoi -ErrorAction SilentlyContinue)
     }
 }
-$dir = $facts.Dir
+# The folder in the VM that holds the step script, the logs and the results.
+# -VerifyOnly works in a folder of its own, under the one a rebuild uses. A
+# verify.ps1 that an earlier run left running writes its log and its "done"
+# file into that earlier run's folder, and with one folder for both, this run
+# would read them as its own and end on the other's result.
+$dir = if ($VerifyOnly) { Join-Path $facts.Dir "verify-only-$stamp" } else { $facts.Dir }
 Write-Line "The VM: $($facts.Text)"
-if ($facts.Stale -and -not $NoRestore) {
+if ($facts.Stale -and -not $NoRestore -and -not $VerifyOnly) {
     Write-Line 'chezmoi is already installed in the VM, so this is not a clean machine. Stopping.'
     exit 1
 }
@@ -248,7 +362,14 @@ if ($licence) {
 
 $session = New-PSSession -VMName $VMName -Credential $Credential
 try {
-    Invoke-Command -Session $session { param($dir) Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $dir | Out-Null } -ArgumentList $dir
+    # A run that rebuilds starts with an empty folder. -VerifyOnly makes its
+    # own, new, folder and leaves the rest alone: if the last run could not
+    # copy its logs out, the ones in the VM are the only copy.
+    Invoke-Command -Session $session {
+        param($dir, $verifyOnly)
+        if (-not $verifyOnly) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+    } -ArgumentList $dir, [bool]$VerifyOnly
     Copy-Item -ToSession $session -Path (Join-Path $PSScriptRoot 'recertify-step.ps1') -Destination $dir
 } finally {
     Remove-PSSession $session
@@ -267,6 +388,11 @@ function Invoke-Step {
         $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\recertify-step.ps1`" -Step $step -Dir `"$dir`" -Repo $repo"
         if ($branch) { $arguments += " -Branch $branch" }
         $task = "recertify-$step"
+        # A task of this name left running by an earlier run is stopped
+        # first. After a restore there is none. Without one, as -VerifyOnly
+        # and -NoRestore run, a step that stalled is still going, and two
+        # verify.ps1 at once would each see the other's work.
+        Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
         # Interactive: in the session of the user who is signed in, where
@@ -345,15 +471,17 @@ $steps = @(
     @{ Name = 'install-chezmoi'; Elevated = $false },
     @{ Name = 'apply'; Elevated = $true },
     @{ Name = 'terminal'; Elevated = $true },
-    @{ Name = 'checks'; Elevated = $true }
+    @{ Name = 'verify'; Elevated = $true }
 )
+# -VerifyOnly: the last step alone, on the machine as it stands.
+if ($VerifyOnly) { $steps = @($steps | Where-Object { $_.Name -eq 'verify' }) }
 $outcomes = [ordered]@{}
 foreach ($step in $steps) {
     $outcome = Invoke-Step -Step $step.Name -Elevated:$step.Elevated
     $outcomes[$step.Name] = $outcome
     Write-Line "--- $($step.Name): $outcome"
-    # The checks are what say whether the machine came out right, so a failed
-    # apply does not stop them from being run and recorded. A step that never
+    # verify.ps1 is what says whether the machine came out right, so a failed
+    # apply does not stop it from being run and recorded. A step that never
     # finished does: the next one would run beside it.
     if ($outcome -notmatch '^(ok|exit )') { break }
     if ($step.Name -eq 'install-chezmoi' -and $outcome -ne 'ok') { break }
@@ -428,25 +556,20 @@ foreach ($step in $steps) {
     Write-Line ("{0,-16} {1}" -f $step.Name, $outcome)
 }
 
-$checks = @()
-$bad = @()
-$checksFile = Join-Path $out 'checks.json'
-if (Test-Path $checksFile) {
-    # Windows PowerShell hands a JSON array on as one object. Piping it
-    # through ForEach-Object makes it a list in both PowerShells.
-    $checks = @((Get-Content $checksFile -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
-    $bad = @($checks | Where-Object { -not $_.pass })
-    Write-Line ''
-    Write-Line "$($checks.Count - $bad.Count) of $($checks.Count) checks passed"
-    foreach ($check in $bad) {
-        $failed = $true
-        Write-Line "FAIL  $($check.name)"
-        Write-Line "      expected: $($check.expect)"
-        Write-Line "      found:    $($check.found)"
-    }
-} else {
+# Never trust a step's exit code on its own. verify.ps1 prints its completion
+# record as the last thing it does, so the last line it printed has to be that
+# record, and the record has to say that nothing failed. What it printed is
+# already above, line by line, as the step ran.
+$record = $null
+$verifyLog = Join-Path $out 'verify.log'
+if (Test-Path $verifyLog) { $record = Get-RecertifyVerifyRecord -Lines @(Get-Content $verifyLog) -StepLog }
+Write-Line ''
+if (-not $record) {
     $failed = $true
-    Write-Line 'There are no check results.'
+    Write-Line 'verify.ps1 did not run to its end: its last line is not a completion record.'
+} else {
+    Write-Line "verify.ps1: $($record.Sentence)"
+    if ($record.Failed -gt 0) { $failed = $true }
 }
 
 if ($after) {
@@ -476,7 +599,9 @@ if (Test-Path $builtFile) {
         $builtTree = $builtLines[1]
     }
 }
-if (-not $builtCommit) {
+if ($VerifyOnly) {
+    # Nothing was built in this run, so there is no commit to name.
+} elseif (-not $builtCommit) {
     # Passing every check certifies nothing if the commit that passed is not
     # known.
     $failed = $true
@@ -486,20 +611,40 @@ if (-not $builtCommit) {
     Write-Line ''
     Write-Line "Built: commit $builtCommit"
     Write-Line "       tree   $builtTree"
+    if ($builtCommit -ne $expectedCommit) {
+        # Nor if it is not the commit this run set out to build.
+        $failed = $true
+        Write-Line "The VM built $builtCommit, but $targetBranch was at $expectedCommit on GitHub when the run started. The branch moved during the run."
+    }
+}
+
+if ($VerifyOnly) {
+    # Never a certification, and nothing for record.ps1 to read. This run did
+    # not rebuild the VM and does not know which commit the VM holds. A VM
+    # whose full run failed must not come back CERTIFIED by being checked
+    # again.
+    Write-Line ''
+    if ($failed) {
+        Write-Line "CHECKS FAILED. The logs are in $out"
+        exit 1
+    }
+    Write-Line "CHECKS PASSED -- NOT A CERTIFICATION: the VM was not rebuilt in this run. The logs are in $out"
+    exit 0
 }
 
 $verdict = if ($NoRestore) { 'NOT A CERTIFICATION' } elseif ($failed) { 'NOT CERTIFIED' } else { 'CERTIFIED' }
 $resultObject = [ordered]@{
     verdict      = $verdict
     repo         = $Repo
-    branch       = $(if ($Branch) { $Branch } else { 'main' })
+    branch       = $targetBranch
     commit       = $builtCommit
     tree         = $builtTree
     # What the clean machine was, for the tag. A tag made from this run must
     # not read as more than it was.
     machine      = "VM $VMName from checkpoint $Checkpoint, $($facts.Text)"
-    checksPassed = $(if ($checks) { $checks.Count - $bad.Count } else { 0 })
-    checksTotal  = $(if ($checks) { $checks.Count } else { 0 })
+    # verify.ps1's completion record without its first word, or nothing.
+    counts       = $(if ($record) { $record.Counts } else { '' })
+    verifyLog    = 'verify.log'
     started      = $stamp
 }
 [IO.File]::WriteAllText((Join-Path $out 'result.json'), ($resultObject | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))

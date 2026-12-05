@@ -1,12 +1,14 @@
-# What recertify.ps1 and recertify-checkpoint.ps1 both need to reach the
-# certification VM. Each dot-sources this file from its own folder:
+# What certify.ps1 and recertify-checkpoint.ps1 both need to reach the
+# certification VM, and what certify.ps1 and record.ps1 both need to read a
+# verify.ps1 transcript. Each dot-sources this file from its own folder:
 #
 #   . (Join-Path $PSScriptRoot 'recertify-vm.ps1')
 #
 # It only defines functions. It is not run by hand.
 #
-# One copy, so the two scripts cannot come to disagree about where the
-# password is, how long the VM is waited for, or what "signed in" means.
+# One copy, so the scripts cannot come to disagree about where the password
+# is, how long the VM is waited for, what "signed in" means, or what counts as
+# a verify.ps1 that ran to its end.
 #
 # It runs under Windows PowerShell 5.1 and pwsh 7.
 
@@ -145,5 +147,46 @@ function Get-RecertifyLicence {
             Licensed = ($product.LicenseStatus -eq 1)
             Name     = $product.Name
         }
+    }
+}
+
+# The completion record of a verify.ps1 transcript, or nothing.
+#
+# verify.ps1 prints "VERIFY-COMPLETE <n> passed <n> failed <n> warnings <n>
+# excluded" as the last thing it does. So the record has to be the last line
+# of the transcript: a run that died partway has none, and a record with
+# something printed after it is not the end of a run. Blank lines at the end
+# are passed over.
+#
+# -StepLog is for a log recertify-step.ps1 wrote, where the transcript is
+# followed by the two lines that script adds when the command ends: "### exit
+# <n>" and "### step verify finished, exit <n>". Those two, in that order, are
+# passed over, and nothing else is: any other line after the record, one
+# starting with "###" included, means something went on printing.
+#
+# Given the lines, not a path, so that a test can call it. tests\
+# recertify-vm.tests.ps1 does.
+function Get-RecertifyVerifyRecord {
+    param([string[]]$Lines, [switch]$StepLog)
+
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $Lines) { if ($line -and $line.Trim()) { $kept.Add($line.Trim()) } }
+    if ($StepLog) {
+        if ($kept.Count -gt 0 -and $kept[$kept.Count - 1] -match '^### step verify finished, exit \d+$') { $kept.RemoveAt($kept.Count - 1) }
+        if ($kept.Count -gt 0 -and $kept[$kept.Count - 1] -match '^### exit \d+$') { $kept.RemoveAt($kept.Count - 1) }
+    }
+    if ($kept.Count -eq 0) { return $null }
+    $last = $kept[$kept.Count - 1]
+    if ($last -notmatch '^VERIFY-COMPLETE (\d+) passed (\d+) failed (\d+) warnings (\d+) excluded$') { return $null }
+    $passed = [int]$Matches[1]; $failed = [int]$Matches[2]; $warnings = [int]$Matches[3]; $excluded = [int]$Matches[4]
+    [pscustomobject]@{
+        Passed   = $passed
+        Failed   = $failed
+        Warnings = $warnings
+        Excluded = $excluded
+        # As the record has it, for result.json.
+        Counts   = "$passed passed $failed failed $warnings warnings $excluded excluded"
+        # As a tag message has it.
+        Sentence = "$passed passed, $failed failed, $warnings warnings, $excluded excluded"
     }
 }

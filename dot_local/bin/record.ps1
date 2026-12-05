@@ -6,9 +6,9 @@
 #   & "$HOME\.local\bin\record.ps1" -Log <run folder>     # record another run
 #   & "$HOME\.local\bin\record.ps1" -Commit <sha>         # a commit other than main's tip
 #
-# A certification has two halves: recertify.ps1 rebuilds the certification VM
-# from its clean checkpoint, and recertify-checks.ps1 passes on sophon with the
-# same commit applied. This script checks that both halves are about the same
+# A certification has two halves: certify.ps1 rebuilds the certification VM
+# from its clean checkpoint, and verify.ps1 passes on sophon with the same
+# commit applied. This script checks that both halves are about the same
 # commit, runs the second half, and writes the result into a tag named
 #
 #   certified/<yyyy-MM-dd>-<short commit>
@@ -38,22 +38,27 @@
 #   - the chezmoi source on sophon is at another commit, or has uncommitted
 #     changes, or `chezmoi status` is not empty, before the checks or after
 #   - this session cannot push to GitHub
-#   - a check fails on sophon, or the checks do not run to their end
+#   - verify.ps1 fails on sophon, does not run to its end, or leaves a check
+#     unmade: a warning or an excluded check
 #
 # The tree comparison is what lets a branch run count. A rebase merge gives the
 # commits new SHAs, so the commit on main is never the commit a branch run
 # built. It is the same content when the trees are equal, and only then.
 #
 # THE CHECKS CHANGE THE MACHINE. Two of them are not read-only, as the head of
-# recertify-checks.ps1 says: one makes again any Ruby toolchain link it finds
+# verify.ps1 says: one makes again any Ruby toolchain link it finds
 # wrong, and one builds a gem into a temporary folder and deletes it. On a
 # healthy machine neither leaves anything behind.
 #
 # It runs under Windows PowerShell 5.1 and pwsh 7. tests\record.tests.ps1 in
 # the repository runs it against a made-up origin; see TESTING.md.
 
+# CmdletBinding, so that PowerShell refuses a parameter this script does not
+# have. Without it an unknown parameter is accepted in silence, and a mistyped
+# -DryRun would make the tag and push it.
+[CmdletBinding()]
 param(
-    # The folder of the run to record, as recertify.ps1 names it at its end.
+    # The folder of the run to record, as certify.ps1 names it at its end.
     # Left out: the newest folder under -CertRoot that holds a result.
     [string]$Log,
     # The commit to certify. Left out: the tip of origin/main.
@@ -64,18 +69,21 @@ param(
     # Show the tag and stop. Nothing is created and nothing is pushed.
     [switch]$DryRun,
 
-    # Where recertify.ps1 puts its runs.
+    # Where certify.ps1 puts its runs.
     [string]$CertRoot = (Join-Path $HOME 'cert'),
 
     # The rest are for tests\record.tests.ps1, which points the script at a
     # made-up source, a stand-in for the checks and another machine's name.
     # With -SourceDir, chezmoi is not asked anything.
     [string]$SourceDir,
-    [string]$ChecksScript = (Join-Path $HOME '.local\bin\recertify-checks.ps1'),
+    [string]$VerifyScript = (Join-Path $HOME '.local\bin\verify.ps1'),
     [string]$ComputerName = $env:COMPUTERNAME
 )
 
 $ErrorActionPreference = 'Stop'
+
+# For Get-RecertifyVerifyRecord, which certify.ps1 reads a transcript with too.
+. (Join-Path $PSScriptRoot 'recertify-vm.ps1')
 
 # The machines whose result a tag may record: the ones this repo configures,
 # which is sophon alone. Anything else is a machine this repo was never
@@ -132,7 +140,7 @@ if ($PSBoundParameters.ContainsKey('Reason')) {
     }
 }
 
-# --- 1. The clean-machine result, from the folder of a recertify.ps1 run -----
+# --- 1. The clean-machine result, from the folder of a certify.ps1 run -----
 
 if (-not $Log) {
     # The newest folder that holds a result. A folder's name starts with the
@@ -141,12 +149,12 @@ if (-not $Log) {
     $runs = @(Get-ChildItem -Path $CertRoot -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^\d{8}-\d{6}-' -and (Test-Path (Join-Path $_.FullName 'result.json')) } |
         Sort-Object Name)
-    if (-not $runs) { Stop-Record "No run with a result in $CertRoot. Run recertify.ps1 first." }
+    if (-not $runs) { Stop-Record "No run with a result in $CertRoot. Run certify.ps1 first." }
     $Log = $runs[-1].FullName
 }
 $resultFile = Join-Path $Log 'result.json'
 if (-not (Test-Path $resultFile)) {
-    Stop-Record "$Log has no result.json. The run did not finish, or it was made by a recertify.ps1 from before record.ps1 existed."
+    Stop-Record "$Log has no result.json. The run did not finish, or it was made by a certify.ps1 from before record.ps1 existed."
 }
 
 Write-Step "Reading the clean-machine result from $Log"
@@ -162,15 +170,20 @@ if ("$($result.commit)" -notmatch $shaPattern -or "$($result.tree)" -notmatch $s
 }
 if (-not $result.branch) { Stop-Record 'The result does not name the branch the VM built.' }
 if (-not $result.machine) { Stop-Record 'The result does not describe the VM.' }
-$cleanPassed = [int]$result.checksPassed
-$cleanTotal = [int]$result.checksTotal
-if ($cleanTotal -lt 1 -or $cleanPassed -ne $cleanTotal) {
-    Stop-Record "The result reports $cleanPassed of $cleanTotal checks passed in the VM."
+# The counts verify.ps1 ended with in the VM, as its completion record has
+# them. Read with the function that reads a transcript, so the two cannot
+# come to disagree about what a record is.
+$cleanRecord = Get-RecertifyVerifyRecord -Lines @("VERIFY-COMPLETE $($result.counts)")
+if (-not $cleanRecord) {
+    Stop-Record "The result does not have the counts of the checks in the VM.`n   The run was made by a certify.ps1 from before it wrote them. Certify again."
+}
+if ($cleanRecord.Failed -gt 0) {
+    Stop-Record "The result reports failures in the VM: $($cleanRecord.Sentence)."
 }
 
 Write-Host "   The VM built $($result.branch) at $($result.commit)"
 Write-Host "   Tree $($result.tree)"
-Write-Host "   $cleanPassed of $cleanTotal checks passed"
+Write-Host "   $($cleanRecord.Sentence)"
 
 # --- 2. The commit to certify ------------------------------------------------
 
@@ -272,7 +285,7 @@ if ($tree -ne $result.tree) {
     Stop-Record ("The trees differ, so the VM did not build what is at $short.`n" +
         "   Tree of ${short}:      $tree`n" +
         "   Tree the VM built: $($result.tree)`n" +
-        '   Certify main: recertify.ps1')
+        '   Certify main: certify.ps1')
 }
 
 # --- 4. The chezmoi source on sophon ------------------------------------------
@@ -333,7 +346,13 @@ Write-Step "Checking that $tag can be pushed"
 $check = Invoke-Git push --dry-run --atomic origin @pushCheckRefs
 if ($check.Code -ne 0) {
     $what = if ($moveStable) { 'the tag and stable' } else { 'the tag' }
-    Stop-Record "This session cannot push $what to origin:`n$($check.Text)"
+    Stop-Record ("This session cannot push $what to origin:`n$($check.Text)`n" +
+        "   The push is meant to use sophon's deploy key, ~\.ssh\id_ed25519_windows_dev_config_deploy.`n" +
+        "   Two settings in the chezmoi source's git config make it so, and a source that`n" +
+        "   lacks them pushes another way:`n" +
+        "     chezmoi git -- config --local --get remote.origin.pushurl    # git@github.com:<owner>/<repo>.git`n" +
+        "     chezmoi git -- config --local --get core.sshCommand          # names the key file`n" +
+        "   `"Deploy key`" in the README says how to set both up, and how to replace the key.")
 }
 
 # --- 6. The checks on sophon ---------------------------------------------------
@@ -341,15 +360,14 @@ if ($check.Code -ne 0) {
 $os = Get-CimInstance Win32_OperatingSystem
 $hostText = "$ComputerName, $($os.Caption) build $($os.BuildNumber)"
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$hostLog = Join-Path $Log "host-checks-$stamp.log"
-$hostJson = Join-Path $Log "host-checks-$stamp.json"
+$hostLog = Join-Path $Log "verify-$stamp-host.log"
 
-if (-not (Test-Path $ChecksScript)) { Stop-Record "$ChecksScript is missing: chezmoi has not written it." }
+if (-not (Test-Path $VerifyScript)) { Stop-Record "$VerifyScript is missing: chezmoi has not written it." }
 
-# A new shell, with the profile, as the head of recertify-checks.ps1 asks:
-# several checks are about what a new shell sees. pwsh 7 where there is one.
-# From pwsh, the pwsh this is: over ssh a bare `pwsh` can be the Store alias,
-# which an ssh session cannot start.
+# A new shell, with the profile, as the head of verify.ps1 asks: several
+# checks are about what a new shell sees. pwsh 7 where there is one. From
+# pwsh, the pwsh this is: over ssh a bare `pwsh` can be the Store alias, which
+# an ssh session cannot start.
 if ($PSVersionTable.PSEdition -eq 'Core') {
     $shell = Join-Path $PSHOME 'pwsh.exe'
 } else {
@@ -358,31 +376,32 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
     $shell = if ($found) { $found.FullName } else { 'powershell.exe' }
 }
 
-Write-Step "Running the checks on $ComputerName. Transcript: $hostLog"
+Write-Step "Running verify.ps1 on $ComputerName. Transcript: $hostLog"
 $before = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 try {
-    & $shell -NoLogo -ExecutionPolicy Bypass -File $ChecksScript -OutFile $hostJson 2>&1 |
+    & $shell -NoLogo -ExecutionPolicy Bypass -File $VerifyScript 2>&1 |
         ForEach-Object { "$_" } | Tee-Object -FilePath $hostLog
-    $checksExit = $LASTEXITCODE
+    $verifyExit = $LASTEXITCODE
 } finally {
     $ErrorActionPreference = $before
 }
 
-# Never trust the exit code alone. The results file is what says the checks
-# reached their end, and each check in it says whether it passed.
-if (-not (Test-Path $hostJson)) { Stop-Record "The checks did not run to their end on $ComputerName. See $hostLog" }
-try {
-    # Windows PowerShell hands a JSON array on as one object. Piping it
-    # through ForEach-Object makes it a list in both PowerShells.
-    $hostChecks = @((Get-Content $hostJson -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
-} catch {
-    Stop-Record "Could not read the checks' results: $($_.Exception.Message). See $hostLog"
+# Never trust the exit code alone. The completion record, as the last line of
+# the transcript, is what says verify.ps1 reached its end.
+$hostRecord = Get-RecertifyVerifyRecord -Lines @(Get-Content $hostLog)
+if (-not $hostRecord) { Stop-Record "verify.ps1 did not run to its end on $ComputerName. See $hostLog" }
+if ($hostRecord.Failed -gt 0 -or $verifyExit -ne 0) {
+    Stop-Record "verify.ps1 failed on ${ComputerName}: $($hostRecord.Sentence), exit $verifyExit. See $hostLog"
 }
-$hostTotal = $hostChecks.Count
-$hostPassed = @($hostChecks | Where-Object { $_.pass -eq $true }).Count
-if ($hostTotal -lt 1 -or $hostPassed -ne $hostTotal -or $checksExit -ne 0) {
-    Stop-Record "The checks failed on ${ComputerName}: $hostPassed of $hostTotal passed, exit $checksExit. See $hostLog"
+
+# Nothing left unchecked either. On real hardware a warning or an excluded
+# check is a check that was not made. The VM excludes the Tailscale sign-in,
+# so a tag made past an excluded check here would claim a check that neither
+# half made.
+if ($hostRecord.Warnings + $hostRecord.Excluded -gt 0) {
+    Stop-Record ("verify.ps1 left checks unmade on ${ComputerName}: $($hostRecord.Sentence).`n" +
+        "   A certification needs 0 warnings and 0 excluded on real hardware. See $hostLog")
 }
 
 # --- 7. The tag ---------------------------------------------------------------
@@ -394,8 +413,8 @@ $builtFrom = if ($result.branch -eq 'main') { 'main' } else { "branch $($result.
 $message = @(
     "Certified $short on $today"
     ''
-    "Clean-machine result: $cleanPassed of $cleanTotal checks passed"
-    "Real-hardware result: $hostPassed of $hostTotal checks passed"
+    "Clean-machine result: $($cleanRecord.Sentence)"
+    "Real-hardware result: $($hostRecord.Sentence)"
     ''
     "Machine:      $($result.machine)"
     "Host:         $hostText"

@@ -8,11 +8,11 @@
 # is running: the two share the VM, and this refuses to start beside one. See
 # "The certification VM" in the README.
 #
-# WHAT A CHECKPOINT HAS TO BE. recertify.ps1 restores the checkpoint named
+# WHAT A CHECKPOINT HAS TO BE. certify.ps1 restores the checkpoint named
 # clean-windows and rebuilds the machine from there. So the checkpoint is:
 #
 #   - a Standard checkpoint, taken while certuser is signed in. It captures
-#     memory, so a restore lands on a live desktop, and recertify.ps1 runs
+#     memory, so a restore lands on a live desktop, and certify.ps1 runs
 #     each step as a task in that session. One taken at the sign-in screen is
 #     useless.
 #   - clean: nothing the rebuild installs.
@@ -45,7 +45,7 @@
 #   7. Takes the new checkpoint under a temporary name. Only then renames the
 #      checkpoint that had the new name to <name>-<the date it was made>, and
 #      renames the new one. If taking the checkpoint fails, the old one still
-#      has its name and recertify.ps1 still works. If the new one cannot be
+#      has its name and certify.ps1 still works. If the new one cannot be
 #      given its name, the old one is given its name back.
 #   8. Prints what it checked, the checkpoints that now exist with each one's
 #      parent, and the size of the VM's folder.
@@ -427,7 +427,7 @@ if ("$($made[0].CheckpointType)" -ne 'Standard') {
 }
 
 # From here a checkpoint has been taken, so a failure says where each one is.
-# The name recertify.ps1 restores must not be left on no checkpoint.
+# The name certify.ps1 restores must not be left on no checkpoint.
 if ($old) {
     Write-Line "Keeping the old '$NewName' as '$keptName'"
     try {
@@ -447,10 +447,10 @@ try {
     if ($old) {
         try {
             $old | Rename-VMCheckpoint -NewName $NewName
-            Write-Line "The old checkpoint has the name '$NewName' again, so recertify.ps1 still works."
+            Write-Line "The old checkpoint has the name '$NewName' again, so certify.ps1 still works."
         } catch {
             Write-Line "The old checkpoint could not be given its name back either: $($_.Exception.Message)"
-            Write-Line "NO CHECKPOINT IS NAMED '$NewName' NOW, and recertify.ps1 needs one. To put the old one back:"
+            Write-Line "NO CHECKPOINT IS NAMED '$NewName' NOW, and certify.ps1 needs one. To put the old one back:"
             Write-Line "    Rename-VMCheckpoint -VMName $VMName -Name '$keptName' -NewName '$NewName'"
         }
     }
@@ -471,5 +471,5 @@ Write-Line ("The VM's folder, $folder, holds {0:N1} GB. This script deletes no c
 Write-Line ''
 Write-Line "MADE: '$NewName', from '$(if ($NoRestore) { 'the VM as it was' } else { $SourceCheckpoint })'$(if ($Rearm) { ', with the licence rearmed' })."
 if ($Rearm) { Write-Line "Update the licence table in 'The certification VM' in the README: $(Format-Licence $licenceAfter), as of today." }
-Write-Line "To certify from it:  & `"`$HOME\.local\bin\recertify.ps1`"$(if ($NewName -ne 'clean-windows') { " -Checkpoint '$NewName'" })"
+Write-Line "To certify from it:  & `"`$HOME\.local\bin\certify.ps1`"$(if ($NewName -ne 'clean-windows') { " -Checkpoint '$NewName'" })"
 exit 0

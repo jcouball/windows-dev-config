@@ -32,14 +32,14 @@ script does. "Static check" in the README says what it cannot find.
 
 A pull request does not need a certification run to merge: "Re-certify the
 rebuild" in the README says what needs one before it reaches `stable`, the
-branch a rebuild clones, and when. `recertify.ps1` certifies `main` unless it
+branch a rebuild clones, and when. `certify.ps1` certifies `main` unless it
 is told otherwise. To try a change in the VM before it merges, name the
 branch, once, after review. The run's log and its `result.json` name the
 commit and the tree the VM built; put those and the verdict in the pull
 request:
 
 ```powershell
-& "$HOME\.local\bin\recertify.ps1" -Branch <branch>
+& "$HOME\.local\bin\certify.ps1" -Branch <branch>
 ```
 
 The branch has to be pushed: the VM clones it from GitHub. By hand, the same
@@ -286,8 +286,9 @@ gave. Read it before changing the script, and run those cases again.
 | 11 `openssh_server`, `sshd-pwsh-drift.ps1` | #1; its tailnet rule check: `tests\openssh-server.tests.ps1` and #37; its reading of the key file after a changed comment: #65 |
 | 12 `winget_pin_edge` | #2, #9 |
 | 13 `register_fonts`, 14 `terminal_font` | #15 |
-| `recertify.ps1`, `recertify-step.ps1`, `recertify-checks.ps1` | #25; copying winget's logs out of the VM: #45 |
-| `recertify-checkpoint.ps1`, `recertify-vm.ps1`, the licence line in `recertify.ps1` | #38 |
+| `certify.ps1`, `recertify-step.ps1`, `verify.ps1` | #25; copying winget's logs out of the VM: #45; the options, the output and the verdict of the shared interface: #75 |
+| `Get-RecertifyVerifyRecord` in `recertify-vm.ps1` | `tests\recertify-vm.tests.ps1` |
+| `recertify-checkpoint.ps1`, `recertify-vm.ps1`, the licence line in `certify.ps1` | #38 |
 | `record.ps1` | `tests\record.tests.ps1` |
 | `.github\static-check.ps1` | `tests\static-check.tests.ps1` |
 | 15 `git_hooks_path`, `.githooks`, the hook checks | #36 |
