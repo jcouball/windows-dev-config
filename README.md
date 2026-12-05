@@ -3127,6 +3127,14 @@ this repo is public.
   it online-only and is not running, the session starts with no activation and
   an empty `JAVA_HOME`. Mark `Documents\PowerShell` "Always keep on this
   device".
-- **A tool installed while sshd is running can be missing over SSH.** If it
-  works in a new local terminal but not in a session, run
-  `Restart-Service sshd` elevated.
+- **A tool installed while an SSH connection is open can be missing in that
+  connection.** A connection keeps the environment its `sshd.exe` read at
+  login, and the `ControlPersist` setting in the
+  [client config](#set-up-a-client) keeps a connection open for ten minutes
+  after its last use, so a later `ssh sophon` can still get the old `PATH`.
+  If a tool works in a new local terminal but not over SSH, run the command
+  with `ssh -o ControlPath=none sophon`, or close the kept connection with
+  `ssh -O exit sophon` on the client. Restarting sshd is not needed, and it
+  would not change a connection that is already open. Measured on 2026-12-05
+  with a machine-level variable set while a kept connection was open. A new
+  connection saw it at once, and the kept one did not.
