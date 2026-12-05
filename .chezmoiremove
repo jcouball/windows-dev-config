@@ -1,0 +1,9 @@
+# Files chezmoi deployed under names the repo no longer uses. chezmoi removes
+# a target only when it is listed here: taking a file out of the source leaves
+# the deployed copy where it is.
+#
+# recertify.ps1 became certify.ps1 and recertify-checks.ps1 became verify.ps1
+# (issue 74). Left in ~\.local\bin, the old two would still run, with the
+# options and the output from before the rename.
+.local/bin/recertify.ps1
+.local/bin/recertify-checks.ps1

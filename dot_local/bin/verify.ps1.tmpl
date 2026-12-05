@@ -1,10 +1,10 @@
 # Check that a machine built from this repo came out as the repo describes.
 #
-#   pwsh -File "$HOME\.local\bin\recertify-checks.ps1" [-OutFile results.json]
+#   pwsh -File "$HOME\.local\bin\verify.ps1"
 #
 # These are the checks of "Re-certify the rebuild" in the README, as code.
-# recertify.ps1 runs them on the certification VM after a rebuild. They can
-# also be run on sophon.
+# certify.ps1 runs them on the certification VM after a rebuild, and
+# record.ps1 runs them on sophon. They can also be run on sophon at any time.
 #
 # TWO OF THEM DO SOMETHING. They are not read-only:
 #
@@ -19,19 +19,35 @@
 # what a new shell sees: PATH as the rebuild left it, and JAVA_HOME, which the
 # profile sets. `sshd -T` reads the host keys and needs administrator rights.
 #
-# Each check prints PASS or FAIL. A failure prints what was expected and what
-# was found. The exit code is 1 if any check failed. Outcomes are checked, not
-# exit codes: a script that returned zero has proved nothing.
+# THE OUTPUT is the interface, and is the same as the verify.sh of
+# mac-dev-config and ubuntu-dev-config: sections, one PASS / FAIL / WARN /
+# SKIP line per check, a summary, and a last line of
+#
+#   VERIFY-COMPLETE <n> passed <n> failed <n> warnings <n> excluded
+#
+# which certify.ps1 and record.ps1 require. A failure prints what was expected
+# and what was found. The exit code is 1 if any check failed. Outcomes are
+# checked, not exit codes: a script that returned zero has proved nothing.
+#
+# SKIP is not WARN. WARN means something unexpected: look at it. SKIP means the
+# machine being checked cannot have the thing at all: the certification VM is
+# never signed in to Tailscale. A skip is decided by what the machine is, and
+# the same check is made for real on sophon, where a run ends with 0 excluded.
+# Something no machine can check about itself is not a check and has no line.
 #
 # A TEMPLATE, so that what is expected comes from the pins of the same commit
 # the machine was built from: the toolchains, sshd's pwsh, the fonts.
 
-param(
-    # Also write the results here, as JSON.
-    [string]$OutFile
-)
+$script:passed = 0
+$script:failed = 0
+$script:warned = 0
+$script:excluded = 0
 
-$results = New-Object System.Collections.Generic.List[object]
+function Write-Section {
+    param([string]$Name)
+    Write-Host ''
+    Write-Host $Name
+}
 
 # Run one check. $Run produces the evidence; $Test is given that text and
 # says whether it is what was expected.
@@ -49,17 +65,38 @@ function Test-Outcome {
         $found = "ERROR: $($_.Exception.Message)"
         $pass = $false
     }
-    $results.Add([pscustomobject]@{ name = $Name; pass = $pass; expect = $Expect; found = $found })
     if ($pass) {
-        Write-Host "PASS  $Name"
+        $script:passed++
+        Write-Host "  PASS  $Name"
     } else {
-        Write-Host "FAIL  $Name"
-        Write-Host "      expected: $Expect"
-        foreach ($line in ($found -split "`r?`n")) { Write-Host "      found:    $line" }
+        $script:failed++
+        Write-Host "  FAIL  $Name"
+        Write-Host "        expected: $Expect"
+        foreach ($line in ($found -split "`r?`n")) { Write-Host "        found:    $line" }
     }
 }
 
+# Something unexpected that a person should look at. No check uses it yet.
+function Write-Warn {
+    param([string]$Name, [string]$Detail)
+    $script:warned++
+    Write-Host "  WARN  $Name"
+    if ($Detail) { Write-Host "        $Detail" }
+}
+
+# A check this machine cannot make, with the reason.
+function Write-Skip {
+    param([string]$Name, [string]$Reason)
+    $script:excluded++
+    Write-Host "  SKIP  $Name"
+    if ($Reason) { Write-Host "        $Reason" }
+}
+
+Write-Host "Verifying $env:COMPUTERNAME ($((Get-CimInstance Win32_OperatingSystem).Caption))"
+
 # --- runtimes -------------------------------------------------------------
+
+Write-Section 'Runtimes'
 
 # The number of tools is read from the deployed config, so adding a tool does
 # not make this check wrong. A name may have a colon in it, as
@@ -102,6 +139,8 @@ Test-Outcome 'Warp autostart is vetoed (script 10)' 'an odd first byte' {
 
 # --- ssh (script 11) -------------------------------------------------------
 
+Write-Section 'SSH server'
+
 Test-Outcome 'sshd is running and starts with Windows' 'Running, Automatic' {
     $service = Get-Service sshd
     "$($service.Status), $($service.StartType)"
@@ -120,8 +159,8 @@ Test-Outcome 'sshd accepts keys only' 'passwordauthentication no; authentication
 
 # --- Tailscale (script 16) ---------------------------------------------------
 
-# Signing in is not checked: it needs a person and a browser, and the
-# certification VM is never signed in.
+Write-Section 'Tailscale'
+
 $tailscaleExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
 
 Test-Outcome 'Tailscale is running and starts with Windows' 'Running, Automatic' {
@@ -136,10 +175,25 @@ Test-Outcome 'Tailscale stays connected with nobody signed in to Windows' 'Force
     "ForceDaemon: $("$($prefs.ForceDaemon)".ToLower())"
 } { param($found) $found -eq 'ForceDaemon: true' }
 
+# Signing in needs a person and a browser, so the certification VM is never
+# signed in. It is told by its account, certuser, which sophon does not have.
+# Anywhere else, not being signed in is a failure.
+if ($env:USERNAME -eq 'certuser') {
+    Write-Skip 'Tailscale signed in not verified' 'the certification VM is never signed in: that takes a person and a browser'
+} else {
+    Test-Outcome 'Tailscale is signed in and running' 'BackendState: Running' {
+        $status = ((& $tailscaleExe status --json) -join "`n") | ConvertFrom-Json
+        "BackendState: $($status.BackendState)"
+    } { param($found) $found -eq 'BackendState: Running' }
+}
+
 # --- ssh-agent (script 17) ---------------------------------------------------
 
-# Whether the agent holds a key is not checked: keys are copied to the machine
-# by hand, and the certification VM has none.
+Write-Section 'SSH agent'
+
+# Whether the agent holds a key is not a check: private keys are kept on one
+# machine, so the agent here holds none by design, and the certification VM
+# has none either.
 Test-Outcome 'the ssh-agent is running and starts with Windows' 'Running, Automatic' {
     $service = Get-Service ssh-agent
     "$($service.Status), $($service.StartType)"
@@ -147,8 +201,11 @@ Test-Outcome 'the ssh-agent is running and starts with Windows' 'Running, Automa
 
 # --- Rex (script 18) ---------------------------------------------------------
 
-# Whether a client can connect is not checked: that takes another machine and
-# a key for this one. These check what a connection needs here.
+Write-Section 'Rex'
+
+# Whether a client can connect is not a check: that takes another machine and
+# a key for this one. "What certification cannot cover" in the README names
+# it. These check what a connection needs here.
 $rexDir = Join-Path $env:ProgramFiles 'Rex Server'
 $rexExe = Join-Path $rexDir 'rex.exe'
 $rexSource = 'https://pkgs.superlogical.com/rex/winget'
@@ -174,6 +231,8 @@ Test-Outcome 'winget has the rex source, as an explicit one' "Arg: $rexSource, E
 
 # --- chezmoi ----------------------------------------------------------------
 
+Write-Section 'chezmoi'
+
 # Always-run scripts are left out: script 15 is pending after every apply. The
 # flag is passed here, although .chezmoi.toml.tmpl sets the same thing, so the
 # check does not depend on the machine's config having been regenerated.
@@ -181,7 +240,16 @@ Test-Outcome 'chezmoi has nothing left to do' 'no output' {
     chezmoi status --exclude=always
 } { param($found) -not $found }
 
+# The instructions every coding agent on this machine reads. A file chezmoi
+# manages, checked by name because an agent that starts without it gives no
+# sign that anything is missing.
+Test-Outcome '~\.claude\CLAUDE.md exists' 'True' {
+    Test-Path -LiteralPath (Join-Path $HOME '.claude\CLAUDE.md') -PathType Leaf
+} { param($found) $found -eq 'True' }
+
 # --- git hooks (script 15) ---------------------------------------------------
+
+Write-Section 'Git hooks'
 
 $chezmoiSource = "$(chezmoi source-path)".Trim()
 
@@ -207,6 +275,8 @@ Test-Outcome "the pre-push hook runs under Git's sh" '"Not deleting stable", exi
 } { param($found) $found -match 'Not deleting stable' -and $found -match '(?m)^exit 1$' }
 
 # --- Ruby toolchains (script 06) -------------------------------------------
+
+Write-Section 'Ruby toolchains'
 
 $toolchains = @('cache'{{ range $major, $pin := .rubyToolchains.gcc }}, 'gcc{{ $major }}'{{ end }})
 
@@ -239,6 +309,8 @@ Remove-Item $gemDir -Recurse -Force -ErrorAction SilentlyContinue
 
 # --- fonts (scripts 13 and 14) ---------------------------------------------
 
+Write-Section 'Fonts'
+
 $fonts = @(
 {{- range (concat .fonts.meslo.files .fonts.firaCode.files) }}
     @{ File = {{ .file | squote }}; Name = {{ .name | squote }} }
@@ -267,16 +339,17 @@ Test-Outcome "Windows Terminal's font is MesloLGS NF" '"face": "MesloLGS NF" in 
     }
 } { param($found) $found -eq 'MesloLGS NF' }
 
-# ---------------------------------------------------------------------------
+# --- Summary ----------------------------------------------------------------
 
-$failed = @($results | Where-Object { -not $_.pass })
 Write-Host ''
-Write-Host "$($results.Count - $failed.Count) of $($results.Count) checks passed."
+Write-Host 'Summary'
+Write-Host "  $script:passed passed, $script:failed failed, $script:warned warnings, $script:excluded excluded"
+if ($script:failed -gt 0) { Write-Host 'Verification failed.' } else { Write-Host 'All checks passed.' }
 
-if ($OutFile) {
-    $json = ConvertTo-Json -InputObject $results.ToArray() -Depth 4
-    [IO.File]::WriteAllText($OutFile, $json, (New-Object Text.UTF8Encoding $false))
-}
+# The line below is the last thing this script prints. certify.ps1 and
+# record.ps1 require it to be the last line, with a failed count of 0. A run
+# that dies partway must never be mistaken for one that passed.
+Write-Host "VERIFY-COMPLETE $script:passed passed $script:failed failed $script:warned warnings $script:excluded excluded"
 
-if ($failed) { exit 1 }
+if ($script:failed -gt 0) { exit 1 }
 exit 0

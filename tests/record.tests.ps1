@@ -1,5 +1,5 @@
 # Tests of dot_local\bin\record.ps1, against a made-up origin, chezmoi source,
-# run folder and checks script. Nothing here reaches GitHub or changes sophon.
+# run folder and verify.ps1. Nothing here reaches GitHub or changes sophon.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\record.tests.ps1
 #   pwsh       -NoProfile -File tests\record.tests.ps1
@@ -56,35 +56,42 @@ function New-Fixture {
     [IO.File]::WriteAllText("$root\source\file", "one`n", $utf8)
     [void](G "$root\source" add -A); [void](G "$root\source" commit -q -m one); [void](G "$root\source" push -q origin main)
     # The stand-in. RECORD_TEST_MODE picks how the checks end.
-    [IO.File]::WriteAllText("$root\checks.ps1", @'
-param([string]$OutFile)
+    [IO.File]::WriteAllText("$root\verify.ps1", @'
 $mode = $env:RECORD_TEST_MODE
 if ($mode -eq 'dies') { Write-Host 'partway'; exit 0 }
 if ($mode -eq 'dirty') { [IO.File]::WriteAllText((Join-Path $env:RECORD_TEST_SOURCE 'stray'), 'x') }
 if ($mode -eq 'moved') { & git -C $env:RECORD_TEST_SOURCE commit -q --allow-empty -m moved 2>$null | Out-Null }
-$second = ($mode -ne 'fail')
-$results = @(
-    [pscustomobject]@{ name = 'first';  pass = $true;   expect = 'a'; found = 'a' },
-    [pscustomobject]@{ name = 'second'; pass = $second; expect = 'b'; found = 'c' }
-)
-[IO.File]::WriteAllText($OutFile, (ConvertTo-Json -InputObject $results), (New-Object Text.UTF8Encoding $false))
 Write-Host 'the stand-in checks ran'
-if ($second) { exit 0 } else { exit 1 }
+Write-Host ''
+Write-Host 'Section'
+Write-Host '  PASS  first'
+switch ($mode) {
+    'fail'     { Write-Host '  FAIL  second'; Write-Host 'VERIFY-COMPLETE 1 passed 1 failed 0 warnings 0 excluded'; exit 1 }
+    'failzero' { Write-Host '  FAIL  second'; Write-Host 'VERIFY-COMPLETE 1 passed 1 failed 0 warnings 0 excluded'; exit 0 }
+    'warn'     { Write-Host '  WARN  second'; Write-Host 'VERIFY-COMPLETE 1 passed 0 failed 1 warnings 0 excluded'; exit 0 }
+    'skip'     { Write-Host '  SKIP  second'; Write-Host 'VERIFY-COMPLETE 1 passed 0 failed 0 warnings 1 excluded'; exit 0 }
+    'trailing' { Write-Host '  PASS  second'; Write-Host 'VERIFY-COMPLETE 2 passed 0 failed 0 warnings 0 excluded'; Write-Host 'something after the record'; exit 0 }
+    default    { Write-Host '  PASS  second'; Write-Host 'VERIFY-COMPLETE 2 passed 0 failed 0 warnings 0 excluded'; exit 0 }
+}
 '@, $utf8)
 }
 
 function Head { param([string]$Rev = 'HEAD') G "$root\source" rev-parse $Rev }
 
-# The folder of a run, as recertify.ps1 leaves it.
+# The folder of a run, as certify.ps1 leaves it. The counts are verify.ps1's
+# completion record in the VM, where one check is excluded.
 function New-Run {
     param([string]$Stamp, [string]$Branch, [string]$Commit, [string]$Tree,
-          [string]$Verdict = 'CERTIFIED', [int]$Passed = 17, [int]$Total = 17, [switch]$NoResult)
+          [string]$Verdict = 'CERTIFIED', [string]$Counts = '17 passed 0 failed 0 warnings 1 excluded',
+          [switch]$NoResult, [switch]$OldResult)
     $dir = Join-Path "$root\cert" "$Stamp-$($Branch -replace '[^\w.-]', '-')"
     New-Item -ItemType Directory -Path $dir | Out-Null
     if (-not $NoResult) {
         $result = [ordered]@{ verdict = $Verdict; repo = 'x/y'; branch = $Branch; commit = $Commit; tree = $Tree
             machine = 'VM test-cert from checkpoint clean, Windows 11 Test build 1, user certuser, computer TEST'
-            checksPassed = $Passed; checksTotal = $Total; started = $Stamp }
+            counts = $Counts; verifyLog = 'verify.log'; started = $Stamp }
+        # As a certify.ps1 from before the counts wrote it.
+        if ($OldResult) { $result.Remove('counts'); $result['checksPassed'] = 17; $result['checksTotal'] = 17 }
         [IO.File]::WriteAllText((Join-Path $dir 'result.json'), ($result | ConvertTo-Json), $utf8)
     }
     $dir
@@ -99,7 +106,7 @@ function Invoke-Record {
     $ErrorActionPreference = 'Continue'
     try {
         $out = @(& $shell -NoProfile -ExecutionPolicy Bypass -File $Record -SourceDir "$root\source" -CertRoot "$root\cert" `
-            -ChecksScript "$root\checks.ps1" @extra 2>&1 | ForEach-Object { "$_" })
+            -VerifyScript "$root\verify.ps1" @extra 2>&1 | ForEach-Object { "$_" })
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $before }
     [pscustomobject]@{ Code = $code; Text = ($out -join "`n") }
@@ -125,7 +132,7 @@ try {
     [void](New-Run '20260101-000001' 'main' $c $t)
     $r = Invoke-Record -DryRun
     Check 'dry run: shows the tag on the commit' ($r.Code -eq 0 -and $r.Text -match [regex]::Escape("certified/$today-$s -> $c")) $r.Text
-    Check 'dry run: both results' ($r.Text -match 'Clean-machine result: 17 of 17 checks passed' -and $r.Text -match 'Real-hardware result: 2 of 2 checks passed') $r.Text
+    Check 'dry run: both results' ($r.Text -match 'Clean-machine result: 17 passed, 0 failed, 0 warnings, 1 excluded' -and $r.Text -match 'Real-hardware result: 2 passed, 0 failed, 0 warnings, 0 excluded') $r.Text
     Check 'dry run: machine, host, built from, tree' ($r.Text -match 'Machine: +VM test-cert' -and $r.Text -match 'Host: +sophon, ' -and $r.Text -match 'Built from: +main' -and $r.Text -match "Tree: +$t") $r.Text
     Check 'dry run: no Triggered by line without -Reason' ($r.Text -notmatch 'Triggered by')
     Check 'dry run: says stable will be created' ($r.Text -match 'no stable branch yet')
@@ -175,10 +182,14 @@ try {
     Check 'stops: no run with a result' ($r.Code -eq 1 -and $r.Text -match 'No run with a result') $r.Text
     $r = Invoke-Record -Log (New-Run '20260301-000000' 'main' $c $t -NoResult)
     Check 'stops: the run named has no result' ($r.Code -eq 1 -and $r.Text -match 'has no result.json') $r.Text
-    $r = Invoke-Record -Log (New-Run '20260302-000000' 'main' $c $t -Verdict 'NOT CERTIFIED' -Passed 16)
+    $r = Invoke-Record -Log (New-Run '20260302-000000' 'main' $c $t -Verdict 'NOT CERTIFIED' -Counts '16 passed 1 failed 0 warnings 1 excluded')
     Check 'stops: NOT CERTIFIED' ($r.Code -eq 1 -and $r.Text -match 'was NOT CERTIFIED') $r.Text
-    $r = Invoke-Record -Log (New-Run '20260303-000000' 'main' $c $t -Passed 16)
-    Check 'stops: a check failed in the VM' ($r.Code -eq 1 -and $r.Text -match '16 of 17 checks passed in the VM') $r.Text
+    $r = Invoke-Record -Log (New-Run '20260303-000000' 'main' $c $t -Counts '16 passed 1 failed 0 warnings 1 excluded')
+    Check 'stops: a check failed in the VM' ($r.Code -eq 1 -and $r.Text -match 'failures in the VM: 16 passed, 1 failed') $r.Text
+    $r = Invoke-Record -Log (New-Run '20260303-000001' 'main' $c $t -OldResult)
+    Check 'stops: a result from before the counts' ($r.Code -eq 1 -and $r.Text -match 'does not have the counts') $r.Text
+    $r = Invoke-Record -Log (New-Run '20260303-000002' 'main' $c $t -Counts 'seventeen passed')
+    Check 'stops: counts that are not a completion record' ($r.Code -eq 1 -and $r.Text -match 'does not have the counts') $r.Text
     $r = Invoke-Record -Log (New-Run '20260304-000000' 'main' $c '4b825dc642cb6eb9a060e54bf8d69288fbee4904')
     Check 'stops: trees differ' ($r.Code -eq 1 -and $r.Text -match 'trees differ') $r.Text
     $good = New-Run '20260305-000000' 'main' $c $t
@@ -194,9 +205,17 @@ try {
 
     $env:RECORD_TEST_SOURCE = "$root\source"
     $env:RECORD_TEST_MODE = 'fail'; $r = Invoke-Record -Log $good
-    Check 'stops: a check fails on sophon' ($r.Code -eq 1 -and $r.Text -match 'checks failed on sophon: 1 of 2 passed') $r.Text
+    Check 'stops: a check fails on sophon' ($r.Code -eq 1 -and $r.Text -match 'verify.ps1 failed on sophon: 1 passed, 1 failed') $r.Text
+    $env:RECORD_TEST_MODE = 'failzero'; $r = Invoke-Record -Log $good
+    Check 'stops: the record counts a failure though verify.ps1 exited 0' ($r.Code -eq 1 -and $r.Text -match 'verify.ps1 failed on sophon: 1 passed, 1 failed') $r.Text
     $env:RECORD_TEST_MODE = 'dies'; $r = Invoke-Record -Log $good
-    Check 'stops: the checks do not reach their end' ($r.Code -eq 1 -and $r.Text -match 'did not run to their end') $r.Text
+    Check 'stops: verify.ps1 does not reach its end' ($r.Code -eq 1 -and $r.Text -match 'did not run to its end') $r.Text
+    $env:RECORD_TEST_MODE = 'trailing'; $r = Invoke-Record -Log $good
+    Check 'stops: the completion record is not the last line' ($r.Code -eq 1 -and $r.Text -match 'did not run to its end') $r.Text
+    $env:RECORD_TEST_MODE = 'warn'; $r = Invoke-Record -Log $good
+    Check 'stops: a warning on sophon' ($r.Code -eq 1 -and $r.Text -match 'left checks unmade on sophon: 1 passed, 0 failed, 1 warnings, 0 excluded') $r.Text
+    $env:RECORD_TEST_MODE = 'skip'; $r = Invoke-Record -Log $good
+    Check 'stops: an excluded check on sophon' ($r.Code -eq 1 -and $r.Text -match 'left checks unmade on sophon: 1 passed, 0 failed, 0 warnings, 1 excluded') $r.Text
     $env:RECORD_TEST_MODE = 'dirty'; $r = Invoke-Record -Log $good
     Check 'stops: the source gains a file while the checks run' ($r.Code -eq 1 -and $r.Text -match 'changed while this script ran') $r.Text
     Remove-Item "$root\source\stray" -ErrorAction SilentlyContinue
@@ -205,6 +224,10 @@ try {
     [void](G "$root\source" reset -q --hard origin/main)
     $env:RECORD_TEST_MODE = $null
 
+    # A mistyped -DryRun. Accepted in silence, it would be a real record.
+    $r = Invoke-Record -Log $good -DryRn
+    Check 'stops: a parameter record.ps1 does not have' ($r.Code -ne 0 -and $r.Text -match 'DryRn' -and $r.Text -notmatch 'RECORDED|Reading the clean-machine result') $r.Text
+
     $r = Invoke-Record -Log $good -Reason ' '
     Check 'stops: an empty reason' ($r.Code -eq 1 -and $r.Text -match 'one line of text') $r.Text
     $r = Invoke-Record -Log $good -Reason "two`nlines"
@@ -212,7 +235,8 @@ try {
 
     [void](G "$root\source" remote set-url --push origin "$root\nowhere")
     $r = Invoke-Record -Log $good
-    Check 'stops before the checks when the push cannot work' ($r.Code -eq 1 -and $r.Text -match 'cannot push the tag and stable' -and $r.Text -notmatch 'Running the checks') $r.Text
+    Check 'stops before the checks when the push cannot work' ($r.Code -eq 1 -and $r.Text -match 'cannot push the tag and stable' -and $r.Text -notmatch 'Running verify.ps1') $r.Text
+    Check 'and names the deploy key, the two settings and where the README covers them' ($r.Text -match 'id_ed25519_windows_dev_config_deploy' -and $r.Text -match 'remote\.origin\.pushurl' -and $r.Text -match 'core\.sshCommand' -and $r.Text -match '"Deploy key" in the README') $r.Text
     [void](G "$root\source" remote set-url --push origin "$root\origin")
 
     [void](G "$root\source" switch -q -c side); [IO.File]::WriteAllText("$root\source\file", "side`n", $utf8); [void](G "$root\source" commit -q -am side)
@@ -223,7 +247,7 @@ try {
     # stable off main, ahead of the commit; and a branch that only ends in its name
     [void](G "$root\source" push -q origin "${side}:refs/heads/stable")
     $r = Invoke-Record -Log $good
-    Check 'stops: stable is ahead of the commit but off main' ($r.Code -eq 1 -and $r.Text -match 'not a commit of main' -and $r.Text -notmatch 'Running the checks') $r.Text
+    Check 'stops: stable is ahead of the commit but off main' ($r.Code -eq 1 -and $r.Text -match 'not a commit of main' -and $r.Text -notmatch 'Running verify.ps1') $r.Text
     [void](G "$root\origin" update-ref -d refs/heads/stable)
     [void](G "$root\source" push -q origin "${c}:refs/heads/x/refs/heads/stable")
     $r = Invoke-Record -Log $good -DryRun

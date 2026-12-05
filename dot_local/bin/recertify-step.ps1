@@ -1,6 +1,6 @@
 # One step of a re-certification, run inside the certification VM.
 #
-# recertify.ps1 copies this file into the VM and starts it once per step, as a
+# certify.ps1 copies this file into the VM and starts it once per step, as a
 # scheduled task in the signed-in user's desktop session. It is not run by
 # hand, and it does nothing useful on sophon.
 #
@@ -15,17 +15,17 @@
 # record what chezmoi's scripts write, and a pipe has made programs here
 # behave differently (sshd, in script 11). Input stays the console, so a
 # program that stops to ask a question waits, as it would for a person. Nobody
-# answers, the log stops growing, and recertify.ps1 reports the step as
+# answers, the log stops growing, and certify.ps1 reports the step as
 # stalled. That is the outcome wanted: a rebuild that needs an answer has
 # failed.
 #
 # WHEN IT IS DONE. The last thing a step does is write <step>.done, holding
-# its exit code. recertify.ps1 waits for that file.
+# its exit code. certify.ps1 waits for that file.
 #
 # It runs under Windows PowerShell 5.1, the only PowerShell a clean machine has.
 
 param(
-    [Parameter(Mandatory)][ValidateSet('install-chezmoi', 'apply', 'terminal', 'checks')][string]$Step,
+    [Parameter(Mandatory)][ValidateSet('install-chezmoi', 'apply', 'terminal', 'verify')][string]$Step,
     # The folder in the VM that holds this file, the logs and the results.
     [Parameter(Mandatory)][string]$Dir,
     # Both go on a command line run through cmd.exe, elevated, so only the
@@ -89,7 +89,7 @@ try {
             # installed by that apply, and is not on its PATH.
             Invoke-Logged 'chezmoi git -- log --oneline -1'
             # The commit and the tree in full, in a file of their own, for
-            # recertify.ps1 to put in the run's result. record.ps1 compares
+            # certify.ps1 to put in the run's result. record.ps1 compares
             # the tree with the tree of the commit on main: a branch run
             # counts for a merged commit only when the two are the same.
             # Quoted, because to cmd.exe a bare ^ is an escape character.
@@ -109,15 +109,17 @@ try {
             Invoke-Logged 'chezmoi status'
         }
 
-        'checks' {
-            $checks = Join-Path $HOME '.local\bin\recertify-checks.ps1'
-            if (-not (Test-Path $checks)) {
-                Write-Note "$checks is missing: the apply did not write it."
+        'verify' {
+            $verify = Join-Path $HOME '.local\bin\verify.ps1'
+            if (-not (Test-Path $verify)) {
+                Write-Note "$verify is missing: the apply did not write it."
                 $worst = 1
             } else {
                 # pwsh, with the profile: that is the shell the rebuild is for.
+                # What verify.ps1 prints is the whole of the result: its last
+                # line is the completion record certify.ps1 reads.
                 $shell = if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell -ExecutionPolicy Bypass' }
-                Invoke-Logged "$shell -NoLogo -File `"$checks`" -OutFile `"$(Join-Path $Dir 'checks.json')`""
+                Invoke-Logged "$shell -NoLogo -File `"$verify`""
             }
         }
     }

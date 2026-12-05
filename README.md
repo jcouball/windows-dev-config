@@ -713,13 +713,13 @@ hour, so one run usually covers several changes.
 **What needs a run before it reaches `stable`:** anything a rebuild runs or
 reads. That is a provisioning script, `winget-packages.json`, the mise
 configuration, `.chezmoi.toml.tmpl`, `.chezmoidata.toml`, `.chezmoiexternal.toml.tmpl`,
-`.chezmoiignore`, a managed file, and the checks, `recertify-checks.ps1.tmpl`.
+`.chezmoiignore`, a managed file, and the checks, `verify.ps1.tmpl`.
 A tightened check counts exactly as a changed script does, because the previous
 run passed a test that no longer exists.
 
 **What does not:** the README, `TESTING.md`, `CLAUDE.md` and the files under
 `tests` and `.github`. A commit that changes only those can sit on `main` until the next run
-takes it along. `recertify.ps1`, `recertify-step.ps1`, `recertify-checkpoint.ps1`,
+takes it along. `certify.ps1`, `recertify-step.ps1`, `recertify-checkpoint.ps1`,
 `recertify-vm.ps1` and `record.ps1` are
 files chezmoi writes, so a change to one is in the tree a run builds; each is
 tested by the next run it makes, and by its own tests where it has them.
@@ -739,31 +739,51 @@ One command, on sophon, elevated: from an elevated terminal, or over ssh, where
 the session is elevated already.
 
 ```powershell
-& "$HOME\.local\bin\recertify.ps1"                    # certify main
-& "$HOME\.local\bin\recertify.ps1" -Branch <branch>   # try a change before it merges
+& "$HOME\.local\bin\certify.ps1"                    # certify main
+& "$HOME\.local\bin\certify.ps1" -Branch <branch>   # try a change before it merges
+& "$HOME\.local\bin\certify.ps1" -VerifyOnly        # run verify.ps1 in the VM as the last run left it
+& "$HOME\.local\bin\certify.ps1" -NoReplace         # stop if the VM is running
 ```
 
-It needs nobody once it has started. Most of the time is downloads. It:
+The three config repos' certification scripts take the same options, print the
+same check lines and verdicts, and make the same tag.
+[The certification script interface](https://github.com/jcouball/dev-config/blob/main/certification-interface.md)
+says what they share. [Where this repo differs](#where-this-repo-differs) says
+what is different here, and why.
 
-1. Restores the VM's `clean-windows` checkpoint.
-2. Runs [Rebuild from nothing](#rebuild-from-nothing) inside the VM, each part
+A full run needs nobody once it has started. Most of the time is downloads. It:
+
+1. Asks GitHub which commit the branch is at, and stops if the branch is not
+   there. The VM clones from GitHub, so a branch has to be pushed.
+2. Restores the VM's `clean-windows` checkpoint.
+3. Runs [Rebuild from nothing](#rebuild-from-nothing) inside the VM, each part
    in a new process, as a person would use a new terminal: install chezmoi;
    `chezmoi init --apply`, elevated; open Windows Terminal once and apply
    twice more. One thing differs from the README's command: the branch.
    The README clones `stable`, and the run clones what is about to be
    certified, `main` or the branch given with `-Branch`.
-3. Runs the checks, `recertify-checks.ps1`, in a new elevated pwsh.
-4. Copies every log and the check results to `~\cert\<time>-<branch>`, and
-   winget's own logs to a `winget` folder there.
-5. Prints each step's outcome, each failed check with what it expected and
-   found, and `CERTIFIED` or `NOT CERTIFIED`. The exit code is 0 only for the
-   first.
-6. Writes `result.json` in that folder: the verdict, the commit and the tree
-   the VM built, what the VM was, and the count of checks. `record.ps1` reads
-   it. A CERTIFIED run ends by printing the `record.ps1` command for it.
+4. Runs the checks, `verify.ps1`, in a new elevated pwsh.
+5. Copies every log to `~\cert\<time>-<branch>`, and winget's own logs to a
+   `winget` folder there.
+6. Prints each step's outcome, the counts of the checks, and `CERTIFIED` or
+   `NOT CERTIFIED`. The exit code is 0 only for the first.
+7. Writes `result.json` in that folder: the verdict, the commit and the tree
+   the VM built, what the VM was, and the counts of the checks. `record.ps1`
+   reads it. A CERTIFIED run ends by printing the `record.ps1` command for it.
 
-`recertify.log` in that folder is the whole run as it was printed, and
-`apply.log` is the rebuild's own output. The `winget` folder holds the log
+**The verdict.** `CERTIFIED` needs all of:
+
+- every step ran and exited 0,
+- the last line `verify.ps1` printed is its `VERIFY-COMPLETE` record, and the
+  record counts no failed check, and
+- the commit the VM built could be read, and is the one GitHub named before
+  the checkpoint was restored. The two differ when the branch moved between
+  that question and the VM's clone, and the run is then `NOT CERTIFIED`. A
+  push after the clone does not matter: the run certifies the commit it names.
+
+`certify.log` in that folder is the whole run as it was printed, `apply.log`
+is the rebuild's own output, and `verify.log` is what `verify.ps1` printed.
+The `winget` folder holds the log
 winget keeps for each command it ran in the VM, and each installer's log
 beside it. When a package was not installed, `apply.log` has the one line
 winget printed and these have the reason. They are copied from every run,
@@ -773,17 +793,61 @@ each file for the package and the time:
 for the command as a whole. For a branch run made before a merge, put the
 verdict, the commit and the tree in the pull request.
 
-The VM is left running as the rebuild left it, to be looked at. The next run
-restores the checkpoint.
+The VM is left running as the rebuild left it, to be looked at. The next full
+run restores the checkpoint.
+
+**`-NoReplace`** keeps a run from doing that. With it, the run stops before
+anything is changed while the VM is running. The VM is never deleted here, so
+turning it off (`Stop-VM -Name sophon-cert`) is how to say it may be restored
+over.
+
+**`-VerifyOnly`** runs `verify.ps1` in the VM as the last run left it, and
+nothing else. It takes a few minutes. Its verdict is
+`CHECKS PASSED -- NOT A CERTIFICATION` or `CHECKS FAILED`, never `CERTIFIED`:
+it did not rebuild the VM and does not know which commit the VM holds. It
+writes no `result.json`, so it cannot be recorded. In the VM it works in a
+new folder of its own and leaves the last run's logs where they are. The
+`verify.ps1` it runs is
+the one the VM's last apply wrote, so it is for looking into a failure, not
+for trying a change to the checks.
 
 **The checks verify outcomes, not exit codes.** A script returning zero has
-proved nothing. They are in `dot_local/bin/recertify-checks.ps1.tmpl`, and what
+proved nothing. They are in `dot_local/bin/verify.ps1.tmpl`, and what
 they expect comes from the pins of the commit the VM was built from. They can
 be run on sophon, in a new elevated shell:
 
 ```powershell
-pwsh -File "$HOME\.local\bin\recertify-checks.ps1"
+pwsh -File "$HOME\.local\bin\verify.ps1"
 ```
+
+**What the checks print.** Sections, and under each one line per check:
+
+```text
+Tailscale
+  PASS  Tailscale is running and starts with Windows
+  FAIL  Tailscale stays connected with nobody signed in to Windows
+        expected: ForceDaemon: true
+        found:    ForceDaemon: false
+  SKIP  Tailscale signed in not verified
+        the certification VM is never signed in: that takes a person and a browser
+```
+
+`PASS` and `FAIL` are a check that was made. `WARN` is something unexpected
+that a person should look at; no check uses it yet. `SKIP` is a check this
+machine cannot make. There is one: the certification VM is never signed in to
+Tailscale, because that takes a person and a browser. The VM is told by its
+account, `certuser`. On sophon the same check is made, so a run there ends
+with 0 excluded.
+
+After the last section comes a summary, and then the completion record:
+
+```text
+VERIFY-COMPLETE <n> passed <n> failed <n> warnings <n> excluded
+```
+
+It is the last line `verify.ps1` prints. `certify.ps1` and `record.ps1`
+require it to be the last line, because a run that died partway must not pass
+as one that finished. The exit code is 1 if any check failed.
 
 Two of the checks are not read-only. One runs `ruby-toolchains.ps1 -LinkOnly`,
 as mise's hook does, which makes again any Ruby link it finds wrong. On a
@@ -801,7 +865,10 @@ private key, and none lives on the VM, so try one from an authorized machine
 against sophon after the next real apply. The Rex checks stop short of a
 connection for the same reason: they check that `rex` is on `PATH` once, in
 `%ProgramFiles%\Rex Server`, that it runs, and that the winget source is
-there.
+there. Neither has a `SKIP` line. Whether a client on another machine can
+connect is something no machine can check about itself, on sophon or in the
+VM, so it is not a check. The same goes for whether the ssh agent holds a key:
+private keys are kept on one machine, and the agent here holds none by design.
 
 **How it reaches the VM.** By PowerShell Direct, which needs no network. The
 VM's firewall blocks ssh. That session has no desktop, and parts of the rebuild
@@ -828,13 +895,45 @@ taken ten minutes.
 is going, whether the first was started at the desktop or over ssh. It would
 otherwise restore the checkpoint under the first.
 
-**`-NoRestore`** uses the VM as it is, for trying the script. Such a run ends
-with `NOT A CERTIFICATION` and exit code 2, whatever its checks say.
+**`-NoRestore`** runs the whole rebuild on the VM as it is, for trying the
+script. Such a run ends with `NOT A CERTIFICATION` and exit code 2, whatever
+its checks say.
 
 **What it does not do.** It does not restart the VM. If script 11 asks for a
 restart, the run ends as not certified with that message in the log; do the
 rest by hand, below. It does not test an ssh login. And it changes nothing on
 sophon except the folder under `~\cert`.
+
+#### Where this repo differs
+
+The other two config repos keep `certify.sh`, `verify.sh` and `record.sh` in a
+`certification` directory and run them from a checkout. Here the three are in
+`dot_local/bin`, chezmoi deploys them to `~\.local\bin`, and they run from
+there. That is on purpose. `verify.ps1` is a template, so what it expects
+comes from the pins of the commit the machine was built from, and the VM
+checks itself with the copy its own apply wrote. So a run has no checkout to
+compare a named branch with, and `-Branch main` is the same run as no option.
+In the other two a named branch stops the run when the checkout is at another
+commit.
+
+The rest of what differs:
+
+- **Logs.** A folder per run under `~\cert`, not a `certification/logs` in a
+  checkout, because there is no checkout. The result `record.ps1` reads is
+  `result.json` in that folder.
+- **`-NoRestore`.** Only this repo has it.
+- **One more condition for `CERTIFIED`.** A rebuild step that stalls or exits
+  non-zero fails the run. In the other two the rebuild's exit status decides
+  nothing. Here each step runs as a scheduled task with nobody to answer a
+  question, and a step that stopped to ask one has failed whatever the checks
+  find afterwards.
+- **`-NoReplace`** stops while the VM is running. The other two stop when the
+  VM exists, and here it always does.
+- **Bad options.** PowerShell refuses an unknown parameter itself, with its
+  own message and exit code 1, before the script runs. `certify.ps1` and
+  `record.ps1` declare `[CmdletBinding()]` for that. Without it PowerShell
+  accepts an unknown parameter in silence, and a mistyped `-VerifyOnly` would
+  be a full run. Options that cannot go together exit 64, as in the other two.
 
 #### Record a run and move stable
 
@@ -857,8 +956,9 @@ the run folder given with `-Log`, then stops unless all of these hold:
 - the chezmoi source on sophon is at that commit, with nothing uncommitted and
   nothing left for `chezmoi apply` to do, both before the checks run and after,
 - the tag and `stable` can be pushed from this session, and
-- every check in `recertify-checks.ps1` passes on sophon, which is the
-  real-hardware half.
+- `verify.ps1` passes on sophon with 0 warnings and 0 excluded, which is the
+  real-hardware half. A warning or an excluded check there is a check that
+  was not made.
 
 It needs no password, so it can be run over ssh. The two checks that are not
 read-only, described below, run on sophon as part of it.
@@ -888,8 +988,8 @@ chezmoi git -- tag -n99 -l 'certified/*'                   # all of them, with r
 ```text
 Certified 1a2b3c4 on 2026-11-24
 
-Clean-machine result: 17 of 17 checks passed
-Real-hardware result: 17 of 17 checks passed
+Clean-machine result: 27 passed, 0 failed, 0 warnings, 1 excluded
+Real-hardware result: 28 passed, 0 failed, 0 warnings, 0 excluded
 
 Machine:      VM sophon-cert from checkpoint clean-windows, Microsoft Windows 11 Enterprise Evaluation build 26200, user certuser, computer DESKTOP-TVKM720
 Host:         SOPHON, Microsoft Windows 11 Pro build 26300
@@ -902,6 +1002,9 @@ checks on sophon with the same commit applied. `Machine` and `Host` say what
 each half ran on. They are not the same Windows. The VM is an evaluation copy
 of the Enterprise edition, on whatever build its checkpoint has, and sophon is
 Windows 11 Pro.
+
+Tags made before 2026-12-05 give each result as `<n> of <n> checks passed`.
+The four counts are what the other two config repos' tags have.
 
 What changed between two certifications is in the commits between their tags:
 `chezmoi git -- log <older tag>..<newer tag>`. A tag has one more line,
@@ -951,7 +1054,7 @@ Open Windows Terminal once, run `chezmoi apply` twice, then run the checks in
 a new elevated shell:
 
 ```powershell
-pwsh -File "$HOME\.local\bin\recertify-checks.ps1" -OutFile "$HOME\checks.json" | Tee-Object "$HOME\checks.txt"
+pwsh -File "$HOME\.local\bin\verify.ps1" | Tee-Object "$HOME\verify.txt"
 ```
 
 Copy the logs out of the VM before reverting it. Run these on sophon, not in
@@ -962,7 +1065,7 @@ that prompt.
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\cert" | Out-Null
 $s = New-PSSession -VMName sophon-cert -Credential certuser
-Copy-Item -FromSession $s -Path C:\Users\certuser\bootstrap.log, C:\Users\certuser\terminal.txt, C:\Users\certuser\checks.txt, C:\Users\certuser\checks.json -Destination "$HOME\cert\"
+Copy-Item -FromSession $s -Path C:\Users\certuser\bootstrap.log, C:\Users\certuser\terminal.txt, C:\Users\certuser\verify.txt -Destination "$HOME\cert\"
 Remove-PSSession $s
 ```
 
@@ -991,7 +1094,7 @@ that clock, since it restores the install date with everything else.
 times, and it lasts only if a new `clean-windows` checkpoint captures it.
 `recertify-checkpoint.ps1 -Rearm` does both. See
 [Making a new checkpoint](#making-a-new-checkpoint), below. Every
-`recertify.ps1` run prints the days and the rearms left, and warns under 30
+`certify.ps1` run prints the days and the rearms left, and warns under 30
 days.
 
 The licence state of the `clean-windows` checkpoint, read on 2026-11-22 with
@@ -1038,7 +1141,7 @@ Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -N
 The Windows Update service is left alone, because script 11 installs the
 OpenSSH server through it; with the policy set, that install still works.
 `recertify-checkpoint.ps1` sets the policy again in every checkpoint it makes,
-and `recertify.ps1` warns when the VM it restored does not have it. This
+and `certify.ps1` warns when the VM it restored does not have it. This
 makes the VM unlike a new machine in one respect, on purpose. A new machine can
 hit the same failure, and [Rebuild from nothing](#rebuild-from-nothing) says
 what to do then.
@@ -1082,7 +1185,7 @@ was, which is why the script names the source and when it was made.
 The new checkpoint is taken under a temporary name. Only then is the old
 `clean-windows` renamed to `clean-windows-<the date it was made>`, with the
 time added if that name is taken, and the new one given its name. If taking
-the checkpoint fails, `clean-windows` is still the old one and `recertify.ps1`
+the checkpoint fails, `clean-windows` is still the old one and `certify.ps1`
 still works.
 
 **It never deletes a checkpoint.** Each one kept holds a memory image of the
@@ -1120,7 +1223,7 @@ name, and certify from that:
 
 ```powershell
 & "$HOME\.local\bin\recertify-checkpoint.ps1" -NewName clean-windows-test
-& "$HOME\.local\bin\recertify.ps1" -Checkpoint clean-windows-test
+& "$HOME\.local\bin\certify.ps1" -Checkpoint clean-windows-test
 ```
 
 A tag records which checkpoint the VM was restored from, so a run from a test
@@ -1239,11 +1342,11 @@ dot_local/bin/mise-path.ps1              put mise back on the user PATH after wi
 dot_local/bin/ruby-toolchains.ps1.tmpl   build the MSYS2 toolchains, link each Ruby to one
 dot_local/bin/ruby-toolchains-packages.sh   its helper: install MSYS2 packages as of a date
 dot_local/bin/ruby-toolchains-archive.ps1   write each cached package set as a .tar, for the release
-dot_local/bin/recertify.ps1                 rebuild the certification VM and check it, in one command
+dot_local/bin/certify.ps1                 rebuild the certification VM and check it, in one command
 dot_local/bin/recertify-step.ps1            its helper: one step of the rebuild, run inside the VM
 dot_local/bin/recertify-checkpoint.ps1      make a new clean checkpoint of the VM, with -Rearm to extend its licence
 dot_local/bin/recertify-vm.ps1              what those two share: the password, the lock, the waits, the licence
-dot_local/bin/recertify-checks.ps1.tmpl     the checks a rebuilt machine has to pass
+dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
 
 .chezmoiscripts/
   run_onchange_01_winget_install.ps1.tmpl          winget import, the portable packages separately
@@ -2901,7 +3004,7 @@ The run found two faults in the playbook, both now corrected:
 
 Two changes to provisioning scripts had merged without a run: script 04
 putting mise back on `PATH`, and the toolchain worker building from the copies
-kept in a release. The run was also the first by `recertify.ps1`, on
+kept in a release. The run was also the first by `certify.ps1`, on
 2026-11-20, from the branch that added it. The first run failed and the next
 two passed.
 
@@ -2919,7 +3022,7 @@ difference was timing.
 | The playbook's checks existed only as text to paste | they had always been run by hand |
 | Nothing told a failed rebuild apart from a VM that had changed under it | nobody had looked |
 
-So the checkpoint now has automatic updates off, `recertify.ps1` says before a
+So the checkpoint now has automatic updates off, `certify.ps1` says before a
 run whether that holds and after it which updates went in, and script 11 and
 [Rebuild from nothing](#rebuild-from-nothing) say what the error means on a
 real machine and what to do. One thing was first believed and then found wrong.
