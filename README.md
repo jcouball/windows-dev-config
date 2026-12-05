@@ -153,6 +153,8 @@ Afterwards, by hand:
   Terminal font to `MesloLGS NF` under Settings, Appearance, Text. Warp keeps
   that setting on the device and does not sync it, so a rebuilt machine starts
   with Warp's default font.
+- Sign in to VS Code with GitHub and turn on Settings Sync. It brings the
+  settings and the extensions, neither of which this repo manages.
 - Sign in to Telegram: scan its QR code from the phone app.
 - Sign in to Tailscale, so sophon can be reached from outside the LAN. See
   [Tailscale](#tailscale).
@@ -530,10 +532,14 @@ code --install-extension <publisher.name>
 code --list-extensions
 ```
 
-**Settings Sync owns these.** Install normally. The Macs' extensions do not
-come from here: mac-dev-config's `.Brewfile` owns them.
-Do not also keep an extension list here, because running both produces
-conflicts with no arbiter.
+**Settings Sync owns these.** Install normally. This repo keeps no extension
+list, so a rebuilt sophon gets its extensions when you sign in to VS Code and
+turn Settings Sync on.
+
+Settings Sync also carries the extension to the Macs and rama, which declare
+theirs as well: in mac-dev-config's `.Brewfile` and ubuntu-dev-config's
+`vscode-extensions.txt`. Add a line for it to each, or their `verify.sh` warns
+about an extension that is installed and not declared.
 
 #### Install a tool neither manager has
 
@@ -3023,8 +3029,9 @@ this repo is public.
 - **Secrets and keys.** 1Password holds them, and nothing in this repo reads
   it. The keys are made or copied by hand. [Secrets](#secrets) says how a
   secret would be handled if a file needed one.
-- **VS Code extensions.** Settings Sync owns these. Running Sync and a managed
-  list produces conflicts with no arbiter.
+- **VS Code extensions.** Settings Sync owns these, and this repo keeps no
+  list. The Macs and rama declare theirs as well as syncing them. See
+  [Install a VS Code extension](#install-a-vs-code-extension).
 - **Warp's settings.** Not by choice. Warp keeps them in
   `%LOCALAPPDATA%\warp\Warp\data\warp.sqlite`, a binary database with no config
   file to version. They will not survive a rebuild and must be redone by hand.
