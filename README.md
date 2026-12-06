@@ -930,8 +930,9 @@ The rest of what differs:
 - **`-NoReplace`** stops while the VM is running. The other two stop when the
   VM exists, and here it always does.
 - **Bad options.** PowerShell refuses an unknown parameter itself, with its
-  own message and exit code 1, before the script runs. `certify.ps1` and
-  `record.ps1` declare `[CmdletBinding()]` for that. Without it PowerShell
+  own message and exit code 1, before the script runs. `certify.ps1`,
+  `record.ps1` and `recertify-checkpoint.ps1` declare `[CmdletBinding()]` for
+  that. Without it PowerShell
   accepts an unknown parameter in silence, and a mistyped `-VerifyOnly` would
   be a full run. Options that cannot go together exit 64, as in the other two.
 
@@ -1163,6 +1164,9 @@ beside the other.
 & "$HOME\.local\bin\recertify-checkpoint.ps1"           # a new clean-windows from the current one
 & "$HOME\.local\bin\recertify-checkpoint.ps1" -Rearm    # the same, with the licence extended first
 ```
+
+A parameter the script does not have is refused by PowerShell before anything
+runs, so a mistyped `-Rearm` does not make a checkpoint without the rearm.
 
 It restores the source checkpoint, sets the update policy, checks the state,
 waits for Windows' servicing to go quiet, and takes the checkpoint. It takes
