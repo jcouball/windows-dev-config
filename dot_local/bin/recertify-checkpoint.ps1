@@ -95,6 +95,11 @@
 #
 # It runs under Windows PowerShell 5.1 and pwsh 7.
 
+# CmdletBinding, so that PowerShell refuses a parameter this script does not
+# have. Without it an unknown parameter is accepted in silence: a mistyped
+# -NoRestore or -NewName would restore the VM and replace clean-windows, and a
+# mistyped -Rearm would make a checkpoint whose licence was not extended.
+[CmdletBinding()]
 param(
     # The checkpoint to start from.
     [string]$SourceCheckpoint = 'clean-windows',

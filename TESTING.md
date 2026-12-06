@@ -288,7 +288,7 @@ gave. Read it before changing the script, and run those cases again.
 | 13 `register_fonts`, 14 `terminal_font` | #15 |
 | `certify.ps1`, `recertify-step.ps1`, `verify.ps1` | #25; copying winget's logs out of the VM: #45; the options, the output and the verdict of the shared interface: #75 |
 | `Get-RecertifyVerifyRecord` in `recertify-vm.ps1` | `tests\recertify-vm.tests.ps1` |
-| `recertify-checkpoint.ps1`, `recertify-vm.ps1`, the licence line in `certify.ps1` | #38 |
+| `recertify-checkpoint.ps1`, `recertify-vm.ps1`, the licence line in `certify.ps1` | #38; refusing a parameter the checkpoint script does not have: #77 |
 | `record.ps1` | `tests\record.tests.ps1` |
 | `.github\static-check.ps1` | `tests\static-check.tests.ps1` |
 | 15 `git_hooks_path`, `.githooks`, the hook checks | #36 |
