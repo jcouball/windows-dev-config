@@ -21,7 +21,7 @@ they are cloned into. Issues that span more than one of them are filed there.
 | Terminal | Windows Terminal (managed), Warp (by hand) |
 | Fonts | MesloLGS NF for terminals, Fira Code for the VS Code editor |
 | Package manager | winget 1.29 |
-| Runtimes | mise, 9 tools |
+| Runtimes | mise, 11 tools: 7 pinned, 4 at their newest release |
 | WSL | 2.5.10 (Ubuntu 24.04.3, deliberately bare) |
 | Remote access | OpenSSH server, keys only, from the LAN and the tailnet |
 | Rebuild | certified on a clean VM |
@@ -494,6 +494,12 @@ mise registry | Select-String deno
 mise use -g deno@2.5.1
 chezmoi re-add ~/.config/mise/config.toml
 ```
+
+That pins it to an exact version. For a tool that should follow its newest
+release instead, name `latest`: `mise use -g deno@latest` writes
+`deno = "latest"`.
+[Pinned, or the newest release](#pinned-or-the-newest-release) says which to
+choose.
 
 #### Pin a runtime for one project
 
@@ -1269,15 +1275,58 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All eleven runtimes and tools:** actionlint, ant, go, java, lychee, markdownlint (an npm package, which mise installs by calling npm), node, python, ruby, rust, shellcheck. Pinned exactly; never swept. |
+| 3 | **mise** | **All eleven runtimes and tools.** Seven are pinned exactly and never swept: ant, go, java, node, python, ruby, rust. Four follow their newest release: actionlint, lychee, markdownlint (an npm package, which mise installs by calling npm), shellcheck. See [Pinned, or the newest release](#pinned-or-the-newest-release). |
 | 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
-| 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi. |
+| 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi, and runs `mise upgrade` for the four layer 3 tools that follow their newest release. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
 
 `mise activate pwsh` exports `JAVA_HOME`, `ANT_HOME`, `GOROOT`, `CARGO_HOME` and
 `RUSTUP_HOME` as well as `PATH`. That is what lets it own the JDK, which `mvnw`
 requires. Activation works in Windows PowerShell 5.1 too; only mise's `chpwd`
 hook, and therefore per-directory switching, needs pwsh 7.
+
+### Pinned, or the newest release
+
+Each tool in `dot_config/mise/config.toml` is set one of two ways.
+
+| Tool | Set to | Moves when |
+| --- | --- | --- |
+| ant | an exact version | the file is edited |
+| go | an exact version | the file is edited |
+| java | an exact version | the file is edited |
+| node | an exact version | the file is edited |
+| python | an exact version | the file is edited |
+| ruby | an exact version | the file is edited |
+| rust | an exact version | the file is edited |
+| actionlint | `latest` | a new release is out and `mise upgrade` runs |
+| lychee | `latest` | a new release is out and `mise upgrade` runs |
+| markdownlint (`npm:markdownlint-cli`) | `latest` | a new release is out and `mise upgrade` runs |
+| shellcheck | `latest` | a new release is out and `mise upgrade` runs |
+
+**Pinned** is for a runtime, and for anything a build is tied to. A project
+is built and tested against one version of its language, and the JRuby build
+needs java 21 and ant 1.10.15. A pinned tool moves in a pull request that
+edits the file: [Upgrade a language version](#upgrade-a-language-version).
+
+**`latest`** is for a linter that reads files and that nothing is built
+with. This repo's pull request check installs the newest shellcheck,
+lychee and markdownlint on every run, so an older one on sophon passes a
+file that the check then fails.
+
+Two things about `latest`:
+
+- **`mise install` does not move it.** On a machine with no version of the
+  tool, `mise install` installs the newest release. Once a version is
+  installed, `mise install` finds the tool installed and stops. A rebuild
+  therefore gets the newest release of the day it runs.
+- **`mise upgrade` moves it,** and leaves every pinned tool where it is.
+  topgrade runs `mise upgrade` each week as a custom command
+  (`AppData/Roaming/topgrade.toml`). To move the four by hand, run
+  `mise upgrade`. mise marks the version it replaced to be pruned a day
+  later.
+
+`mise ls` shows which is which in its `Requested` column, and the version
+each `latest` stands at in `Version`.
 
 ### How the layers call each other
 
@@ -1308,7 +1357,8 @@ this machine that isn't in the repo, the system has a hole in it.
 | Situation | Owner | Recorded in |
 | --- | --- | --- |
 | GUI app or stable CLI tool | winget | `winget-packages.json` |
-| Language runtime, version matters | mise | `dot_config/mise/config.toml` |
+| Language runtime, version matters | mise, pinned | `dot_config/mise/config.toml` |
+| Linter that should match the newest release | mise, `latest` | the same file |
 | Library inside a runtime | npm / uv / gem | `.default-npm-packages` etc. |
 | Config file contents | chezmoi | the `dot_*` file itself |
 | POSIX-only, no native build | WSL | WSL's own setup |
@@ -1339,7 +1389,7 @@ dot_ssh/config                        ssh from sophon: a Host block for each oth
 dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
-dot_config/mise/config.toml           the eleven pinned tools, the setting that has mise call npm, and the hook that links a new Ruby
+dot_config/mise/config.toml           the eleven tools, seven pinned and four at `latest`; the setting that has mise call npm; the hook that links a new Ruby
 AppData/Roaming/topgrade.toml         update policy - NOT dot_config, see below
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
@@ -2493,7 +2543,7 @@ at the top.
 | When | Command | Why |
 | --- | --- | --- |
 | Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
-| Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH` and that sshd's pwsh is current. |
+| Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves actionlint, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
 | When adding a tool | `winget install` then `Update-WingetManifest` | Install, then re-snapshot. Commit both together. |
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |
@@ -2506,8 +2556,9 @@ cannot display: no output, no error, zero CPU. Packages that update themselves
 
 Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
-version discipline moved to layer 3, and topgrade's `only` list excludes mise
-so that a weekly sweep cannot reach it.
+version discipline moved to layer 3, and topgrade's `only` list excludes its
+mise step. The one mise command topgrade does run, `mise upgrade`, moves the
+four tools set to `latest` and cannot move a pinned one.
 
 ---
 
@@ -2863,11 +2914,12 @@ check the same things; mise installs shellcheck, lychee and markdownlint.
 Rendering reads the machine it runs on, as scripts 05 and 14 hash Windows
 Terminal's `settings.json`.
 
-The two runs can still differ in one way. sophon's shellcheck, lychee and
-markdownlint are the versions pinned in mise's config, and the runner installs
-the newest release of each. When a new release adds a finding, the pull
-request's run fails first; raise the pin in the pull request that deals with
-it.
+The two runs can still differ in one way: the runner installs the newest
+release of shellcheck, lychee and markdownlint on every run. sophon's move
+to the newest release when topgrade runs `mise upgrade`, so for up to a week
+they can be a release behind. When a new release adds a finding and the
+pull request's run fails first, run `mise upgrade` on sophon to see it
+there.
 
 An exception to a shellcheck finding is a `# shellcheck` comment beside the
 line, with its reason, as `dot_config/husky/init.sh` has.

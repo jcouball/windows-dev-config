@@ -1,4 +1,6 @@
 [tools]
+# Pinned to exact versions. These move only when this file is edited:
+# `mise upgrade` leaves an exact version alone.
 ant = "1.10.15"
 java = "zulu-21.52.15.0"
 node = "26.5.0"
@@ -6,10 +8,14 @@ ruby = "4.0.6"
 python = "3.14.6"
 go = "1.26.5"
 rust = "1.97.1"
-actionlint = "1.7.12"
-shellcheck = "0.12.0"
-lychee = "0.24.2"
-"npm:markdownlint-cli" = "0.50.1"
+
+# The newest release. `mise install` installs the newest one on a machine
+# that has none, and after that leaves the installed one alone. `mise upgrade`
+# is what moves it, and topgrade runs that every week (topgrade.toml).
+actionlint = "latest"
+shellcheck = "latest"
+lychee = "latest"
+"npm:markdownlint-cli" = "latest"
 
 # mise installs an npm package by calling npm, not with the installer built
 # into mise. The built-in one makes node_modules out of junctions, and on

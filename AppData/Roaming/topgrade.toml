@@ -22,11 +22,13 @@ only = [
 
 # Deliberately NOT in the list:
 #
-#   mise  -- layer 3. Every tool in ~/.config/mise/config.toml is pinned to an
-#            exact version, and the JRuby build depends on java 21 and ant
+#   mise  -- layer 3. The runtimes in ~/.config/mise/config.toml are pinned to
+#            exact versions, and the JRuby build depends on java 21 and ant
 #            1.10.15 specifically. Runtimes move when you decide they move, not
 #            as a side effect of a weekly sweep. (The Mac lists `asdf` because
-#            there it upgrades plugins rather than tool versions.)
+#            there it upgrades plugins rather than tool versions.) The four
+#            tools set to "latest" there are moved by "mise upgrade" under
+#            [commands] below, which leaves an exact version alone.
 #
 #   cargo, npm, pip -- layer 4. Subordinate to whatever runtime mise installed;
 #            sweeping them independently can break that pairing.
@@ -35,6 +37,13 @@ only = [
 # expands. Last means after the chezmoi step, so a pin pulled this run counts,
 # and after the winget step, whose upgrade of mise can remove mise from the
 # user PATH. "mise on PATH" puts it back in the same run.
+#
+# "mise upgrade" moves the tools set to "latest" in mise's config to their
+# newest release, and no others. It reads PATH from the registry first,
+# because "mise on PATH" may have just put mise back and this process still
+# has the PATH it started with. Its name sorts after "mise on PATH", in case
+# topgrade runs commands by name and not in the order they are written.
 [commands]
 "mise on PATH" = '& "$HOME\.local\bin\mise-path.ps1"'
+"mise upgrade" = '$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User"); mise upgrade --yes'
 "sshd pwsh drift" = '& "$HOME\.local\bin\sshd-pwsh-drift.ps1"'
