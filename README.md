@@ -213,19 +213,63 @@ package as installed once it is registered, and the package's service goes on
 installing `wsl.msi` for some seconds after. Script 01 reads winget's output
 for packages that ended with 1618, waits 30 seconds and imports those again
 one at a time, up to three times. If one is still not installed, because it
-was busy every time or because a later try failed some other way, it says
-which and exits 1, so the next `chezmoi apply` runs the script again.
+was busy every time or because a later try failed some other way, that is a
+failed package, handled as the next paragraphs say.
 
-**A failed import makes script 01 exit 1.** `winget import` exits non-zero
-when it tried to install a package and could not, and names the package in
-what it prints. Script 01 then exits 1, so chezmoi does not record it as done
-and the next `chezmoi apply` runs it again. One case needs a second look: when
-a package found Windows Installer busy, the exit code does not say whether
-that was all that failed. Once the busy packages are installed, the script
-imports the whole part again, which exits 0 only if winget has no failure left
-to report.
+**A package that will not install fails the apply, at the end.**
+`winget import` exits non-zero when it tried to install a package and could
+not, and names the package in what it prints. chezmoi stops at the first
+script that exits non-zero, and script 01 runs before every other, so a
+script 01 that exited 1 left a rebuilt machine with nothing after the winget
+packages: no runtimes, no ssh server, no `verify.ps1`. One installer did that
+on 2026-12-11, when Google Chrome's download no longer matched the hash in
+winget's manifest. The script is in two parts for that reason:
 
-That does not prove every package is installed. A package winget cannot find
+- **Script 01 records the failure and exits 0.** It writes the time and one
+  line for each package that failed to
+  `%LOCALAPPDATA%\windows-dev-config\winget-failed.txt`, and the apply goes
+  on.
+- **Script 99 runs last and exits 1 while the record exists.** It prints the
+  record, so the apply ends non-zero and says which packages are missing,
+  after every other script has run. It runs on every apply, as script 15
+  does.
+
+**The apply still stops at script 01 in three cases.** It exits 1 there, as
+it did for every failure before:
+
+- **A package in script 01's `$neededIds` failed:** Git, PowerShell 7 or
+  Build Tools. Four scripts that run once exit 0 without doing their work
+  when one of those is missing: the two numbered 02 leave out PowerShell 7's
+  execution policy and its profile stub, script 08 leaves Git's Unix tools
+  off `PATH`, and script 03 only warns when its own install of Build Tools
+  fails too. chezmoi would record them as done, and the package arriving
+  later would not bring them back.
+- **winget failed and named no package,** as when a source cannot be reached.
+  The package that failed may then be a needed one. This is also what
+  happens on a Windows that is not in English: script 01 reads winget's
+  lines in English, and names no package from any other language.
+- **The record could not be written or deleted.**
+
+Add a package to `$neededIds` when a `run_once` script needs it and exits 0
+without it. A script that exits 1 without its package, as 04 and 16 do, needs
+no entry.
+
+The record is also what brings script 01 back. Script 01's text has the hash
+of the record in it, beside the hash of the manifest, and chezmoi runs a
+`run_onchange` script again when its text changes. So the apply after a
+failure imports the manifest again. An import in which nothing failed deletes
+the record, and the apply after that runs script 01 once more, because the
+hash changed again. That run finds every package installed.
+
+A machine with a record is not a certified one: the apply step exits 1, and
+`verify.ps1` has a check that fails while the record exists.
+
+One case of the exit code needs a second look: when a package found Windows
+Installer busy, the code does not say whether that was all that failed. Once
+the busy packages are installed, the script imports the whole part again,
+which exits 0 only if winget has no failure left to report.
+
+None of this proves every package is installed. A package winget cannot find
 in its source is skipped, because the import is run with
 `--ignore-unavailable`, and winget still exits 0. Script 01 then exits 0 with
 that package missing, and chezmoi records it as done. winget prints "Package
@@ -691,12 +735,13 @@ setting. In any other clone:
 git config core.hooksPath .githooks
 ```
 
-Script 15 is the one script that runs on every apply, so chezmoi always lists
-it as still to run. `.chezmoi.toml.tmpl` leaves such scripts out of
+Scripts 15 and 99 are the two that run on every apply, so chezmoi always lists
+them as still to run. `.chezmoi.toml.tmpl` leaves such scripts out of
 `chezmoi status`, and the checks and `record.ps1` pass `--exclude=always`
 themselves, so neither depends on that setting. A machine whose chezmoi config
 was written before the setting existed lists
-`.chezmoiscripts/15_git_hooks_path.ps1` with an `R` in a bare `chezmoi status`
+`.chezmoiscripts/15_git_hooks_path.ps1` and
+`.chezmoiscripts/99_winget_failures.ps1` with an `R` in a bare `chezmoi status`
 until the config is written again, which asks nothing:
 
 ```powershell
@@ -1409,7 +1454,7 @@ dot_local/bin/recertify-vm.ps1              what those two share: the password, 
 dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
 
 .chezmoiscripts/
-  run_onchange_01_winget_install.ps1.tmpl          winget import, the portable packages separately
+  run_onchange_01_winget_install.ps1.tmpl          winget import, the portable packages separately; records a failure
   run_once_02_powershell_execution_policy.ps1      let 5.1 load the stubs at all
   run_once_02_powershell_profile_stubs.ps1         stubs at $PROFILE, wherever that is
   run_once_03_build_tools.ps1                      VS Build Tools C++ workload
@@ -1428,6 +1473,7 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_onchange_after_16_tailscale.ps1              keep Tailscale connected with nobody signed in
   run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
   run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
+  run_after_99_winget_failures.ps1                 fail the apply when script 01 recorded a failure, on every apply
 ```
 
 Two scripts share the number `02` because they are one job, making PowerShell
@@ -3117,7 +3163,9 @@ apply ending as if nothing had failed.
 
 Script 01 now imports the portable packages from a scheduled task that either
 winget accepts (#41), imports a package that ended with 1618 again (#43), and
-exits 1 when an import fails (#44).
+exits 1 when an import fails (#44). Since December 2026 a failed import is
+recorded and fails the apply at its end, from script 99, so that the scripts
+after 01 still run.
 [Install an application](#install-an-application) describes all three, and
 [#39](https://github.com/jcouball/windows-dev-config/issues/39) has the
 measurements.

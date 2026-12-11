@@ -171,6 +171,29 @@ chezmoi apply --source "$PWD\src" --destination "$PWD\dest" --persistent-state "
 Apply everything, not one target: chezmoi does not create the parent folders
 of a single target in an empty destination.
 
+## A scratch apply of a few scripts
+
+What chezmoi does with a script can be seen without the real source or the
+real home directory: whether it runs a `run_onchange` script again, in what
+order scripts run, whether a failing script stops the ones after it. Make a
+source folder holding only the scripts in question, each changed so that it
+writes under the scratch directory, and apply it to a scratch destination
+with a state file of its own:
+
+```powershell
+chezmoi apply --source "$PWD\mini" --destination "$PWD\dest" --persistent-state "$PWD\state.boltdb"
+```
+
+Every script in that folder runs for real, so put nothing there unread. A
+script that calls a program which changes the machine, as script 01 calls
+winget, needs that program replaced: a function of the same name at the top of
+the script, which prints what the program would and sets `$global:LASTEXITCODE`.
+A template that reads a file outside the source needs that path changed too.
+Say in the pull request what was replaced.
+
+This shows what chezmoi does, not what the scripts do to a machine. #81 used
+it for scripts 01 and 99.
+
 ## A real apply
 
 Some things only `chezmoi apply` shows: that a failed script is run again by
@@ -200,6 +223,8 @@ the branch does cannot be undone, do not apply it to sophon: test it on the
 certification VM.
 
 Do this only when the scratch methods cannot answer the question.
+[A scratch apply of a few scripts](#a-scratch-apply-of-a-few-scripts) answers
+the three questions above for scripts whose effects can be pointed elsewhere.
 
 ## What an ssh session cannot test
 
@@ -233,6 +258,17 @@ runs a `run_onchange` script again only when its rendered text changes.
 - **Work that failed, and should be tried again as things are, exits
   non-zero.** chezmoi then runs the script on the next apply. A failure that
   exits 0 is recorded as done and is not tried again.
+- **A failure that must not stop the apply exits 0, writes a record, and has
+  the record's hash in its text.** chezmoi stops at the first script that
+  exits non-zero, so a script near the start that exits 1 costs every script
+  after it. Script 01 writes what failed to a file and exits 0, the hash of
+  that file is in its text, so it runs again on the next apply, and script 99
+  exits 1 at the end while the file exists. For such a script, test the
+  record being written, the hash changing, the last script failing, and the
+  record being deleted when the work succeeds. Then read every script that
+  now runs after the failure. One that runs once and exits 0 when the thing
+  that failed is missing will never run again, so the first script still has
+  to exit non-zero for that failure. Script 01's `$neededIds` is that list.
 - **Work put off until something else exists may exit 0, if the script's text
   depends on that thing.** Scripts 05 and 14 exit 0 when Windows Terminal's
   `settings.json` does not exist yet. Both carry a hash of that file, so they
@@ -278,7 +314,7 @@ gave. Read it before changing the script, and run those cases again.
 
 | Script | Pull requests |
 | --- | --- |
-| 01 `winget_install` | its manifest split and its reading of winget's output: `tests\winget-install.tests.ps1`; the import itself: #41; importing again after a busy Windows Installer: #43; exiting 1 when the main import fails: #44 |
+| 01 `winget_install`, 99 `winget_failures` | its manifest split and its reading of winget's output: `tests\winget-install.tests.ps1`; the import itself: #41; importing again after a busy Windows Installer: #43; exiting 1 when the main import fails: #44; recording a failure, and failing the apply from script 99: #81 |
 | 04 `mise_install`, `mise-path.ps1`, the profile | #12 |
 | 05 `terminal_default_profile` | #7 |
 | 06 `ruby_toolchains`, `ruby-toolchains.ps1`, `ruby-toolchains-packages.sh` | #9, #21 |

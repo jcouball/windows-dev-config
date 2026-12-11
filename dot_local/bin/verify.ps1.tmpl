@@ -233,11 +233,23 @@ Test-Outcome 'winget has the rex source, as an explicit one' "Arg: $rexSource, E
 
 Write-Section 'chezmoi'
 
-# Always-run scripts are left out: script 15 is pending after every apply. The
-# flag is passed here, although .chezmoi.toml.tmpl sets the same thing, so the
-# check does not depend on the machine's config having been regenerated.
+# Always-run scripts are left out: scripts 15 and 99 are pending after every
+# apply. The flag is passed here, although .chezmoi.toml.tmpl sets the same
+# thing, so the check does not depend on the machine's config having been
+# regenerated.
 Test-Outcome 'chezmoi has nothing left to do' 'no output' {
     chezmoi status --exclude=always
+} { param($found) -not $found }
+
+# Script 01 writes this file when winget could not install a package, and
+# deletes it when an import ends with nothing failed. While it exists the
+# apply fails at script 99, and a step that failed already keeps a run from
+# being certified. The check is here so that the list of checks says so, and
+# so that a run of verify.ps1 by itself, on a machine in use, finds it.
+Test-Outcome 'winget installed every package it tried to (script 01)' 'no record of a failure' {
+    $record = Join-Path $env:LOCALAPPDATA 'windows-dev-config\winget-failed.txt'
+    # The path as well as the lines, so that an empty record is found too.
+    if (Test-Path -LiteralPath $record) { "$record exists:"; Get-Content -LiteralPath $record }
 } { param($found) -not $found }
 
 # The instructions every coding agent on this machine reads. A file chezmoi

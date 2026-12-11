@@ -1,9 +1,12 @@
-# Tests of four functions in script 01: Split-WingetManifest, which divides
+# Tests of six functions in script 01: Split-WingetManifest, which divides
 # the winget manifest into the portable packages and the rest,
 # Get-WingetBusyIds, which reads from winget's output the packages whose
-# installer found Windows Installer busy, Get-WingetAgainResult, which
-# says what became of a package that was imported again, and
-# Get-WingetMainNext, which says what to do about the main import's exit code.
+# installer found Windows Installer busy, Get-WingetFailedIds, which reads
+# from it the packages that did not finish installing, Get-WingetAgainResult,
+# which says what became of a package that was imported again,
+# Get-WingetMainNext, which says what to do about the main import's exit code,
+# and Get-WingetFailedNext, which says whether the apply goes on after a
+# failure.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\winget-install.tests.ps1
 #   pwsh       -NoProfile -File tests\winget-install.tests.ps1
@@ -34,6 +37,11 @@ if ($text -notmatch '(?ms)^function Get-WingetBusyIds\(.*?^\}') {
     exit 1
 }
 Invoke-Expression $Matches[0]
+if ($text -notmatch '(?ms)^function Get-WingetFailedIds\(.*?^\}') {
+    Write-Host "FAIL  could not find Get-WingetFailedIds in $Script"
+    exit 1
+}
+Invoke-Expression $Matches[0]
 if ($text -notmatch '(?ms)^function Get-WingetAgainResult\(.*?^\}') {
     Write-Host "FAIL  could not find Get-WingetAgainResult in $Script"
     exit 1
@@ -44,6 +52,16 @@ if ($text -notmatch '(?ms)^function Get-WingetMainNext\(.*?^\}') {
     exit 1
 }
 Invoke-Expression $Matches[0]
+if ($text -notmatch '(?ms)^function Get-WingetFailedNext\(.*?^\}') {
+    Write-Host "FAIL  could not find Get-WingetFailedNext in $Script"
+    exit 1
+}
+Invoke-Expression $Matches[0]
+if ($text -notmatch '(?m)^\$neededIds = (.+)$') {
+    Write-Host "FAIL  could not find `$neededIds in $Script"
+    exit 1
+}
+$neededIds = Invoke-Expression $Matches[1]
 if ($text -notmatch '(?m)^\$portableIds = (.+)$') {
     Write-Host "FAIL  could not find `$portableIds in $Script"
     exit 1
@@ -173,6 +191,85 @@ Check 'busy: winget printing nothing gives nothing' ($ids.Count -eq 0)
 $r = Split-WingetManifest $two @(Get-WingetBusyIds $twoBusy)
 Check 'busy: the manifest to import again has those packages only' ((Ids $r.Portable) -join ',' -eq 'A.One,C.Three') ((Ids $r.Portable) -join ',')
 
+# Get-WingetFailedIds. The lines are winget's own, from the certification run
+# of 2026-12-11 in which Google Chrome was not installed, with the progress
+# bars and some of PowerShell's lines left out.
+$hashRun = @'
+A package version is already installed. Installation cancelled.
+Package is already installed: twpayne.chezmoi
+(4/21) Found GitHub CLI [GitHub.cli] Version 2.106.1
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_windows_amd64.msi
+Successfully verified installer hash
+Starting package install...
+Successfully installed
+(5/21) Found Google Chrome [Google.Chrome] Version 158.0.8127.108
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi
+Installer hash does not match; this cannot be overridden when running as admin
+(6/21) Found PowerShell [Microsoft.PowerShell] Version 7.7.1.0
+This application is licensed to you by its owner.
+Successfully verified installer hash
+Starting package install...
+Successfully installed
+One or more imported packages failed to install
+'@ -split "`r?`n"
+
+$ids = @(Get-WingetFailedIds $hashRun)
+Check 'failed: the package whose installer hash did not match is found' ($ids -join ',' -eq 'Google.Chrome') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds ($hashRun | Where-Object { $_ -notmatch 'hash does not match' }))
+Check 'failed: it is the missing "Successfully installed" that is read, not the reason' ($ids -join ',' -eq 'Google.Chrome') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds $run)
+Check 'failed: a package that found Windows Installer busy did not finish either' ($ids -join ',' -eq 'Tailscale.Tailscale') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('(1/2) Found One [A.One] Version 1', 'Successfully installed', '(2/2) Found Two [B.Two] Version 2', 'Successfully installed'))
+Check 'failed: a run in which every package installed gives nothing' ($ids.Count -eq 0) ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('(1/2) Found One [A.One] Version 1', 'Successfully installed', '(2/2) Found Two [B.Two] Version 2', 'Installer failed with exit code: 1603'))
+Check 'failed: the last package, with nothing after it' ($ids -join ',' -eq 'B.Two') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('(1/3) Found One [A.One] Version 1', '(2/3) Found Two [B.Two] Version 2', 'Successfully installed', '(3/3) Found Three [C.Three] Version 3'))
+Check 'failed: two packages, with one between that installed, in order' ($ids -join ',' -eq 'A.One,C.Three') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('    (1/1) Found Claude Code [Anthropic.ClaudeCode] Version 2.1.341', '    Command line alias added: "claude"', '    Successfully installed'))
+Check 'failed: lines indented, as the portable import prints them' ($ids.Count -eq 0) ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('(1/1) Found Tool [beta] [A.One] Version 1', 'Installer failed with exit code: 1603'))
+Check 'failed: a name with brackets in it: the id is the last pair' ($ids -join ',' -eq 'A.One') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('Package is already installed: A.One', 'Successfully installed'))
+Check 'failed: a package that was already installed is not named' ($ids.Count -eq 0) ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @('The source could not be found.'))
+Check 'failed: winget failing before it names a package gives nothing' ($ids.Count -eq 0) ($ids -join ',')
+
+# What the script does when a busy package was not installed by the later
+# tries: the first import's lines, less the busy ones, are what else failed.
+$both = $hashRun + $run
+$busyIds = @(Get-WingetBusyIds $both)
+$ids = @(Get-WingetFailedIds $both | Where-Object { $busyIds -notcontains $_ })
+Check 'failed: one import with a hash mismatch and a busy package: less the busy one, the other is left' ($ids -join ',' -eq 'Google.Chrome') ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds $run | Where-Object { @(Get-WingetBusyIds $run) -notcontains $_ })
+Check 'failed: an import whose only failure was a busy package: less the busy one, nothing is left' ($ids.Count -eq 0) ($ids -join ',')
+
+# winget prints in the language of Windows. These lines stand for an import
+# in German in which PowerShell installed and Chrome did not: "Erfolgreich
+# installiert" is winget's own German for "Successfully installed".
+$german = @('(1/2) Gefunden PowerShell [Microsoft.PowerShell] Version 7.7.1.0', 'Erfolgreich installiert', '(2/2) Gefunden Google Chrome [Google.Chrome] Version 158.0.8127.108', 'Der Installerhash stimmt nicht')
+$ids = @(Get-WingetFailedIds $german)
+Check 'failed: lines in another language name no package, and not every package' ($ids.Count -eq 0) ($ids -join ',')
+
+$ids = @(Get-WingetFailedIds @())
+Check 'failed: no lines at all gives nothing' ($ids.Count -eq 0)
+
+$ids = @(Get-WingetFailedIds $null)
+Check 'failed: winget printing nothing gives nothing' ($ids.Count -eq 0)
+
 # Get-WingetAgainResult. -1978335180 is the exit code winget import gave in
 # the certification VM for "One or more imported packages failed to install".
 $one = @('(1/1) Found Tailscale [Tailscale.Tailscale] Version 1.104.7', 'Starting package install...')
@@ -208,6 +305,36 @@ $r = Get-WingetMainNext 0 1
 Check 'main: exit code 0 is done whatever was read as busy' ($r -eq 'done') $r
 $r = Get-WingetMainNext -1978335180 @(Get-WingetBusyIds $run).Count
 Check 'main: the failed run of 2026-11-28, one busy package, is check' ($r -eq 'check') $r
+
+# Get-WingetFailedNext, with the failed ids, whether winget failed without
+# naming a package, and the ids the apply stops for.
+$needed = @('Git.Git', 'Microsoft.PowerShell')
+$r = Get-WingetFailedNext @('Google.Chrome') $false $needed
+Check 'next: a package no later script needs is record' ($r -eq 'record') $r
+$r = Get-WingetFailedNext @('Microsoft.PowerShell') $false $needed
+Check 'next: a needed package is stop' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @('Google.Chrome', 'Git.Git') $false $needed
+Check 'next: a needed package among others is stop' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @('git.git') $false $needed
+Check 'next: an id in another case still matches, as winget matches ids' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @('Git.GitLFS') $false $needed
+Check 'next: an id that starts with a needed one is not it' ($r -eq 'record') $r
+$r = Get-WingetFailedNext @() $true $needed
+Check 'next: winget naming no package is stop' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @('Google.Chrome') $true $needed
+Check 'next: a named package and a failure with no name is stop' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @() $false $needed
+Check 'next: no ids and nothing unnamed, as when only the portable import failed, is record' ($r -eq 'record') $r
+$r = Get-WingetFailedNext $null $false $needed
+Check 'next: no ids at all is record' ($r -eq 'record') $r
+$r = Get-WingetFailedNext @(Get-WingetFailedIds $hashRun) $false $neededIds
+Check 'next: the failed run of 2026-12-11, Chrome alone, with the script''s own list, is record' ($r -eq 'record') $r
+$r = Get-WingetFailedNext @(Get-WingetFailedIds $german) $true $neededIds
+Check 'next: an import in another language, which names no package, is stop' ($r -eq 'stop') $r
+$r = Get-WingetFailedNext @('Microsoft.VisualStudio.2022.BuildTools') $false $neededIds
+Check 'next: Build Tools, with the script''s own list, is stop' ($r -eq 'stop') $r
+$all = Ids $real
+Check "next: each package the apply stops for is in the real manifest ($($neededIds -join ', '))" (@($neededIds | Where-Object { $all -notcontains $_ }).Count -eq 0)
 
 Write-Host ''
 Write-Host "$passed passed, $failed failed."
