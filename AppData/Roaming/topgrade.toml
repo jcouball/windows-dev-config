@@ -26,7 +26,7 @@ only = [
 #            exact versions, and the JRuby build depends on java 21 and ant
 #            1.10.15 specifically. Runtimes move when you decide they move, not
 #            as a side effect of a weekly sweep. (The Mac lists `asdf` because
-#            there it upgrades plugins rather than tool versions.) The four
+#            there it upgrades plugins rather than tool versions.) The five
 #            tools set to "latest" there are moved by "mise upgrade" under
 #            [commands] below, which leaves an exact version alone.
 #
