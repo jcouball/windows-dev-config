@@ -8,8 +8,37 @@
 # list lives there and only there.
 #
 # manifest hash: {{ include "winget-packages.json" | sha256sum }}
+#
+# A PACKAGE THAT WILL NOT INSTALL DOES NOT STOP THE APPLY. chezmoi stops at
+# the first script that exits non-zero, and this script runs before every
+# other. When it exited 1 for a failed package, one installer that could not
+# be downloaded left a rebuilt machine with no runtimes, no ssh server and no
+# verify.ps1: the certification run of 2026-12-11 ended that way, on a
+# Google Chrome installer whose hash no longer matched winget's manifest.
+#
+# So a failure is written to a record, the file named below, and the script
+# exits 0. Script 99 runs last and exits 1 while the record exists, so the
+# apply still fails, after everything else has run. An import in which
+# nothing failed deletes the record.
+#
+# The apply does stop here for a package named in $neededIds below, and when
+# winget failed without naming a package. Those are the packages a later
+# script that runs once cannot do its work without.
+#
+# The hash of the record is in this script's text, as the manifest's is.
+# chezmoi runs a run_onchange script again when its text changes, so the
+# apply after a failure runs this script again, and so does the apply after
+# the record is deleted. That last run finds everything installed.
+#
+# The template reads LOCALAPPDATA, as the script does two lines below, and
+# not a path under the home directory: on a machine where the two differ, a
+# hash taken from another file would never change, and chezmoi would not run
+# this script again.
+{{ $record := joinPath (env "LOCALAPPDATA") "windows-dev-config/winget-failed.txt" -}}
+# failure record hash: {{ if stat $record }}{{ include $record | sha256sum }}{{ else }}none{{ end }}
 
 $manifest = Join-Path '{{ .chezmoi.sourceDir }}' 'winget-packages.json'
+$failedRecord = Join-Path $env:LOCALAPPDATA 'windows-dev-config\winget-failed.txt'
 
 if (-not (Test-Path $manifest)) {
     Write-Warning "winget manifest not found at $manifest"
@@ -33,6 +62,22 @@ if (-not (Test-Path $manifest)) {
 # twpayne.chezmoi is portable too and is not here: it is installed before this
 # script can run, and --no-upgrade leaves an installed package alone.
 $portableIds = @('Anthropic.ClaudeCode', 'jdx.mise', 'topgrade-rs.topgrade')
+
+# PACKAGES THE APPLY STOPS FOR. A script that runs once is recorded as done
+# when it exits 0, and four of them exit 0 with their work not done when a
+# package is missing: the two numbered 02 leave out PowerShell 7's execution
+# policy and its profile stub when pwsh.exe is not there, and script 08 leaves
+# Git's Unix tools off PATH when Git is not. Script 03 installs Build Tools
+# itself, with the C++ workload, and only warns when that fails too; an import
+# that installed Build Tools later would leave it without the workload. Run
+# after a failed import, they would never run again, and the package arriving
+# later would not bring them back. So when one of these fails, this script exits 1 and the apply stops
+# before them, as it did for every failure before 2026-12.
+#
+# Add a package here when a run_once script needs it and exits 0 without it.
+# A script that exits 1 without its package, as 04 and 16 do, needs no entry:
+# chezmoi runs it again.
+$neededIds = @('Git.Git', 'Microsoft.PowerShell', 'Microsoft.VisualStudio.2022.BuildTools')
 
 # The manifest as two manifests: the packages named in $Ids, and the rest.
 # A source left with no packages is dropped. Either may come back empty, with
@@ -79,6 +124,48 @@ function Get-WingetBusyIds($Lines) {
         if ($current -and "$line" -match 'exit code: 1618\s*$') { $ids += $current; $current = $null }
     }
     $ids
+}
+
+# The ids of the packages winget began to install and did not finish, from
+# the lines winget import printed. winget names a package on its "(5/21)
+# Found" line and prints "Successfully installed" when it is done, so a
+# package named with no such line before the next one, or before the end, did
+# not finish. Used to name what failed in the record, and only after winget's
+# exit code has said that something did: a package read here as failed does
+# not make the import one that failed.
+#
+# Both lines are read in English, and winget prints them in the language of
+# Windows. "Found" is asked for by name for that reason: in another language
+# no package is named, and the script stops the apply as it does whenever
+# winget names none. Reading only "Successfully installed" in English would
+# name every package of such an import as failed. Takes text and returns ids,
+# so a test can call it.
+function Get-WingetFailedIds($Lines) {
+    $ids = @()
+    $current = $null
+    foreach ($line in @($Lines)) {
+        if ("$line" -match '^\s*\(\d+/\d+\) Found .*\[([^\[\]]+)\]') {
+            if ($current) { $ids += $current }
+            $current = $Matches[1]
+            continue
+        }
+        if ($current -and "$line" -match '^\s*Successfully installed') { $current = $null }
+    }
+    if ($current) { $ids += $current }
+    $ids
+}
+
+# Whether the apply goes on after a failure: 'record' when it does, 'stop'
+# when this script has to exit 1 as it used to. It stops for a package in
+# $NeededIds, and when winget's exit code said a package failed and its lines
+# named none, because the one that failed may then be a needed one. Takes ids
+# and a flag, so a test can call it.
+function Get-WingetFailedNext($FailedIds, $Unnamed, $NeededIds) {
+    if ($Unnamed) { return 'stop' }
+    foreach ($id in @($FailedIds)) {
+        if ($NeededIds -contains $id) { return 'stop' }
+    }
+    'record'
 }
 
 # What became of one package that was imported again by itself, from the
@@ -195,9 +282,13 @@ $split = Split-WingetManifest ([IO.File]::ReadAllText($manifest)) $portableIds
 $work = Join-Path ([IO.Path]::GetTempPath()) "windows-dev-config-winget-$PID"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $utf8 = New-Object Text.UTF8Encoding $false
-$portableFailed = $false
+# One line for each thing that failed. They become the record.
+$failures = @()
+# The ids of the packages those lines name, and whether winget failed without
+# naming one. Get-WingetFailedNext reads both.
+$failedIds = @()
+$unnamed = $false
 $busyFailed = $false
-$mainFailed = $false
 try {
     if ($split.MainCount -gt 0) {
         $mainManifest = Join-Path $work 'main.json'
@@ -205,7 +296,9 @@ try {
         Write-Host "Importing $($split.MainCount) packages from $manifest ..."
         $lines = @(Invoke-WingetImport $mainManifest $importFlags)
         $mainCode = $LASTEXITCODE
+        $mainLines = $lines
         $busy = @(Get-WingetBusyIds $lines)
+        $busyAtFirst = $busy
         $mainNext = Get-WingetMainNext $mainCode $busy.Count
         # One package to an import from here on, so that winget's exit code
         # says what became of that package.
@@ -225,29 +318,53 @@ try {
                 switch (Get-WingetAgainResult $lines $code) {
                     'busy' { $stillBusy += $id }
                     'failed' {
-                        Write-Warning "Importing $id again ended with exit code $code, so it is not installed. Rerun chezmoi apply once it is fixed."
+                        Write-Warning "Importing $id again ended with exit code $code, so it is not installed."
                         $failedAgain += $id
+                        $failedIds += $id
+                        $failures += "${id}: importing it again, after Windows Installer was busy, ended with exit code $code"
                     }
                 }
             }
             $busy = $stillBusy
         }
         if ($busy.Count -gt 0) {
-            Write-Warning "Windows Installer was still busy after $busyTries more tries, so these are not installed: $($busy -join ', '). Rerun chezmoi apply."
+            Write-Warning "Windows Installer was still busy after $busyTries more tries, so these are not installed: $($busy -join ', ')."
+            foreach ($id in $busy) {
+                $failedIds += $id
+                $failures += "${id}: Windows Installer was still busy after $busyTries more tries"
+            }
         }
         if ($busy.Count -gt 0 -or $failedAgain.Count -gt 0) { $busyFailed = $true }
 
-        # Not when a busy package is still missing: the script exits 1 for
-        # that already, and the import below would only fail on it again.
+        # Not when a busy package is still missing: that is recorded
+        # already, and the import below would only fail on it again.
         if ($mainNext -eq 'check' -and -not $busyFailed) {
             Write-Host "Importing the $($split.MainCount) packages once more, to see that nothing else failed ..."
-            $null = @(Invoke-WingetImport $mainManifest $importFlags)
+            $mainLines = @(Invoke-WingetImport $mainManifest $importFlags)
             $mainCode = $LASTEXITCODE
             if ($mainCode -ne 0) { $mainNext = 'failed' }
         }
+        if ($mainNext -eq 'check' -and $busyFailed) {
+            # The import that would have said what else failed was not run.
+            # So the first import's lines are read for a package that did
+            # not finish and was not one of the busy ones: without this, a
+            # package that failed another way in the same import, as Chrome
+            # did, would be missing from the record.
+            foreach ($id in @(Get-WingetFailedIds $mainLines | Where-Object { $busyAtFirst -notcontains $_ })) {
+                Write-Warning "$id was not installed either, going by winget's lines above."
+                $failedIds += $id
+                $failures += "${id}: not installed. The import ended with exit code $mainCode"
+            }
+        }
         if ($mainNext -eq 'failed') {
-            Write-Warning "The import ended with exit code $mainCode, so at least one package is not installed. winget's lines above say which. Rerun chezmoi apply once it is fixed."
-            $mainFailed = $true
+            Write-Warning "The import ended with exit code $mainCode, so at least one package is not installed. winget's lines above say which."
+            $named = @(Get-WingetFailedIds $mainLines)
+            foreach ($id in $named) {
+                $failedIds += $id
+                $failures += "${id}: not installed. The import ended with exit code $mainCode"
+            }
+            if ($named.Count -eq 0) { $unnamed = $true }
+            if ($named.Count -eq 0) { $failures += "The import of the $($split.MainCount) packages ended with exit code $mainCode, and winget's lines did not name the package" }
         }
     }
 
@@ -264,11 +381,11 @@ try {
             $code = $LASTEXITCODE
         }
         if ($code -eq -1) {
-            Write-Warning 'The portable import did not finish. Rerun chezmoi apply.'
-            $portableFailed = $true
+            Write-Warning 'The portable import did not finish.'
+            $failures += "The portable import ($($portableIds -join ', ')) did not finish"
         } elseif ($code -ne 0) {
-            Write-Warning "The portable import ended with exit code $code. Rerun chezmoi apply once it is fixed."
-            $portableFailed = $true
+            Write-Warning "The portable import ended with exit code $code."
+            $failures += "The portable import ($($portableIds -join ', ')) ended with exit code $code"
         }
     }
 } finally {
@@ -280,10 +397,41 @@ try {
     }
 }
 
-# EXIT 1 WHEN EITHER IMPORT FAILED, OR A PACKAGE THAT FOUND WINDOWS INSTALLER
-# BUSY WAS NOT INSTALLED BY THE LATER TRIES, WHETHER IT STAYED BUSY OR FAILED
-# ANOTHER WAY. chezmoi records a run_onchange script as done when it exits 0,
-# and does not run it again until the manifest changes. Exiting 0 here would
-# leave the missing packages missing for good. After the finally, so the
-# temporary folder is gone either way.
-if ($portableFailed -or $busyFailed -or $mainFailed) { exit 1 }
+# A FAILURE IS RECORDED, AND THE SCRIPT EXITS 0 UNLESS A NEEDED PACKAGE
+# FAILED. The comments at the top and at $neededIds say why. Exiting 0 with no
+# record would leave the missing packages missing for good: chezmoi records a
+# run_onchange script as done when it exits 0. So when the record cannot be
+# written, or an old one cannot be deleted, the script exits 1 as it used to,
+# and the apply stops here. After the finally, so the temporary folder is gone
+# either way.
+#
+# The record is written before the exit 1 for a needed package too, so that
+# verify.ps1 finds it. chezmoi runs a script that exited 1 again whatever its
+# text.
+#
+# The first line is the time and an id made for this run. The id is what
+# makes a second failure of the same package give a record with another hash,
+# so that the apply after it runs this script again: two runs can fail in the
+# same second.
+$next = 'record'
+try {
+    if ($failures.Count -gt 0) {
+        $next = Get-WingetFailedNext $failedIds $unnamed $neededIds
+        $first = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') (run $([guid]::NewGuid().ToString('N')))"
+        New-Item -ItemType Directory -Force -Path (Split-Path $failedRecord -Parent) -ErrorAction Stop | Out-Null
+        [IO.File]::WriteAllLines($failedRecord, [string[]](@($first) + $failures), $utf8)
+        if ($next -eq 'stop') {
+            Write-Warning "Not everything in the manifest is installed. What failed is recorded in $failedRecord. The apply stops here: a script that runs once needs one of $($neededIds -join ', '), or winget did not say which package failed. Rerun chezmoi apply once it is fixed."
+        } else {
+            Write-Warning "Not everything in the manifest is installed. What failed is recorded in $failedRecord. The apply goes on, and script 99 fails it at the end."
+        }
+    } elseif (Test-Path -LiteralPath $failedRecord) {
+        Remove-Item -LiteralPath $failedRecord -Force -ErrorAction Stop
+        Write-Host "Nothing failed this time. Deleted the record of the last failure, $failedRecord."
+    }
+} catch {
+    Write-Warning "Could not write or delete $failedRecord, so the apply stops here: $($_.Exception.Message)"
+    exit 1
+}
+if ($next -eq 'stop') { exit 1 }
+exit 0

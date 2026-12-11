@@ -7,8 +7,8 @@
 # clone record.ps1 pushes from, and the one that has stable checked out after
 # a rebuild.
 #
-# run_ RATHER THAN run_once_ OR run_onchange_, so it runs on every apply. It
-# is the one script here that does. chezmoi remembers a once or onchange
+# run_ RATHER THAN run_once_ OR run_onchange_, so it runs on every apply.
+# Script 99 is the only other that does. chezmoi remembers a once or onchange
 # script as done in its own state, not in the clone, so a source that was
 # cloned again would have no hooks and nothing would set them. This script
 # reads one git setting and prints nothing when it is already right.
