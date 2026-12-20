@@ -1320,7 +1320,7 @@ only machine it configures today.
 | 0 | git + gh | **Transport.** If a setting exists only on the machine and not here, it is not managed and will be lost. |
 | 1 | **chezmoi** | **Declaration and orchestrator.** Config file contents, and the manifest of what should be installed. Its scripts call the layers below; it installs nothing itself. |
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
-| 3 | **mise** | **All runtimes and tools.** Pinned exactly and never swept: ant, go, java, node, python, ruby, rust. Following their newest release: actionlint, jactionlint, lychee, markdownlint (an npm package, which mise installs by calling npm), shellcheck. See [Pinned, or the newest release](#pinned-or-the-newest-release). |
+| 3 | **mise** | **All runtimes and tools.** Pinned exactly and never swept: ant, go, java, node, python, ruby, rust. Following their newest release: actionlint, arbitre, lychee, markdownlint (an npm package, which mise installs by calling npm), shellcheck. See [Pinned, or the newest release](#pinned-or-the-newest-release). |
 | 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
 | 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi, and runs `mise upgrade` for the layer 3 tools that follow their newest release. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
@@ -1344,7 +1344,7 @@ Each tool in `dot_config/mise/config.toml` is set one of two ways.
 | ruby | an exact version | the file is edited |
 | rust | an exact version | the file is edited |
 | actionlint | `latest` | a new release is out and `mise upgrade` runs |
-| jactionlint | `latest` | a new release is out and `mise upgrade` runs |
+| arbitre | `latest` | a new release is out and `mise upgrade` runs |
 | lychee | `latest` | a new release is out and `mise upgrade` runs |
 | markdownlint (`npm:markdownlint-cli`) | `latest` | a new release is out and `mise upgrade` runs |
 | shellcheck | `latest` | a new release is out and `mise upgrade` runs |
@@ -1359,10 +1359,11 @@ with. This repo's pull request check installs the newest shellcheck,
 lychee and markdownlint on every run, so an older one on sophon passes a
 file that the check then fails.
 
-jactionlint is a fork of actionlint that is under active development;
+arbitre is a fork of actionlint that is under active development;
 actionlint's last release was in March 2026. Both are installed so that
 repos can be moved from one to the other one at a time. The fork's command
-is `jactionlint`, so the two do not collide.
+is `arbitre`, so the two do not collide. Before version 3 it was called
+jactionlint.
 
 Two things about `latest`:
 
@@ -2595,7 +2596,7 @@ at the top.
 | When | Command | Why |
 | --- | --- | --- |
 | Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
-| Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves actionlint, jactionlint, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
+| Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves actionlint, arbitre, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
 | When adding a tool | `winget install` then `Update-WingetManifest` | Install, then re-snapshot. Commit both together. |
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |

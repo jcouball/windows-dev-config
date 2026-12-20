@@ -14,9 +14,9 @@ rust = "1.97.1"
 # is what moves it, and topgrade runs that every week (topgrade.toml).
 actionlint = "latest"
 # A fork of actionlint that is under active development, installed beside it
-# so that repos can be moved from one to the other. Its command is
-# `jactionlint`.
-jactionlint = "latest"
+# so that repos can be moved from one to the other. Its command is `arbitre`.
+# Before version 3 it was called jactionlint.
+arbitre = "latest"
 shellcheck = "latest"
 lychee = "latest"
 "npm:markdownlint-cli" = "latest"
