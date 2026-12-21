@@ -1372,8 +1372,8 @@ Two things about `latest`:
   installed, `mise install` finds the tool installed and stops. A rebuild
   therefore gets the newest release of the day it runs.
 - **`mise upgrade` moves it,** and leaves every pinned tool where it is.
-  topgrade runs `mise upgrade` each week as a custom command
-  (`AppData/Roaming/topgrade.toml`). To move them by hand, run
+  topgrade runs `mise plugins update` and then `mise upgrade` each week as a
+  custom command (`AppData/Roaming/topgrade.toml`). To move them by hand, run
   `mise upgrade`. mise marks the version it replaced to be pruned a day
   later.
 
@@ -2610,8 +2610,10 @@ cannot display: no output, no error, zero CPU. Packages that update themselves
 Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
 version discipline moved to layer 3, and topgrade's `only` list excludes its
-mise step. The one mise command topgrade does run, `mise upgrade`, moves the
-tools set to `latest` and cannot move a pinned one.
+mise step. A custom command runs the same two mise commands that step would.
+`mise plugins update` updates mise's plugins, of which there are none today,
+and `mise upgrade` moves the tools set to `latest` and cannot move a pinned
+one.
 
 ---
 
