@@ -100,13 +100,13 @@ Write-Section 'Runtimes'
 
 # The number of tools is read from the deployed config, so adding a tool does
 # not make this check wrong. A name may have a colon in it, as
-# "npm:markdownlint-cli" has.
+# "npm:markdownlint-cli" has, and a slash, as "github:jdx/arbitre" has.
 $miseConfig = Join-Path $HOME '.config\mise\config.toml'
 $toolCount = 0
 $inTools = $false
 foreach ($line in (Get-Content $miseConfig -ErrorAction SilentlyContinue)) {
     if ($line -match '^\s*\[') { $inTools = ($line.Trim() -eq '[tools]'); continue }
-    if ($inTools -and $line -match '^\s*["\w.:-]+\s*=') { $toolCount++ }
+    if ($inTools -and $line -match '^\s*["\w.:/-]+\s*=') { $toolCount++ }
 }
 
 # From the drive root and with --global, so that the answer is about what
