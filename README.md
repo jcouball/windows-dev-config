@@ -1371,7 +1371,7 @@ Each tool in `dot_config/mise/config.toml` is set one of two ways.
 | ruby | an exact version | the file is edited |
 | rust | an exact version | the file is edited |
 | actionlint | `latest` | a new release is out and `mise upgrade` runs |
-| arbitre | `latest` | a new release is out and `mise upgrade` runs |
+| arbitre (`github:jdx/arbitre`) | `latest` | a new release is out and `mise upgrade` runs |
 | lychee | `latest` | a new release is out and `mise upgrade` runs |
 | markdownlint (`npm:markdownlint-cli`) | `latest` | a new release is out and `mise upgrade` runs |
 | shellcheck | `latest` | a new release is out and `mise upgrade` runs |
@@ -1391,6 +1391,14 @@ actionlint's last release was in March 2026. Both are installed so that
 repos can be moved from one to the other one at a time. The fork's command
 is `arbitre`, so the two do not collide. Before version 3 it was called
 jactionlint.
+
+The config names arbitre by its GitHub repository, `github:jdx/arbitre`, and
+not by the short name. mise looks a short name up in a list built into its
+own binary, and arbitre is in that list only from mise 2026.12.11. winget
+installs mise, and it can be behind: on 2026-12-21 it had 2026.12.10, and a
+rebuild with `arbitre = "latest"` stopped at `mise install`. The `github:`
+form downloads the release from the repository and needs no entry in the
+list.
 
 Two things about `latest`:
 
