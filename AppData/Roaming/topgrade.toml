@@ -38,12 +38,16 @@ only = [
 # and after the winget step, whose upgrade of mise can remove mise from the
 # user PATH. "mise on PATH" puts it back in the same run.
 #
-# "mise upgrade" moves the tools set to "latest" in mise's config to their
-# newest release, and no others. It reads PATH from the registry first,
+# "mise upgrade" runs the two commands topgrade's own mise step would. `mise
+# plugins update` updates mise's plugins; there are none today, and it then
+# does nothing and exits 0. It is here so that a tool added later that needs a
+# plugin has its plugin kept current, which topgrade's step would have done.
+# `mise upgrade` moves the tools set to "latest" in mise's config to their
+# newest release, and no others. The command reads PATH from the registry first,
 # because "mise on PATH" may have just put mise back and this process still
 # has the PATH it started with. Its name sorts after "mise on PATH", in case
 # topgrade runs commands by name and not in the order they are written.
 [commands]
 "mise on PATH" = '& "$HOME\.local\bin\mise-path.ps1"'
-"mise upgrade" = '$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User"); mise upgrade --yes'
+"mise upgrade" = '$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User"); mise plugins update && mise upgrade --yes'
 "sshd pwsh drift" = '& "$HOME\.local\bin\sshd-pwsh-drift.ps1"'
