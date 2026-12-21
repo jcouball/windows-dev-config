@@ -322,12 +322,20 @@ nothing for one. `mise upgrade --bump` would move every pin at once, `java`,
 `ant` and Ruby included, so on this machine move one tool at a time with
 `mise use -g`.
 
-A Ruby bump needs no toolchain work. mise's postinstall hook links the new
-Ruby to the shared toolchain for its gcc version as soon as it is installed, and
-nothing is downloaded unless the new Ruby was built with a gcc major that has no
-toolchain yet. The hook warns when that happens; see
+A Ruby bump normally needs no toolchain work. mise's postinstall hook links
+the new Ruby to the shared toolchain for its gcc version as soon as it is
+installed, and nothing is downloaded unless the new Ruby was built with a gcc
+major that has no toolchain yet. The hook warns when that happens; see
 [Add or move a gcc toolchain](#add-or-move-a-gcc-toolchain) and
 [Ruby native extensions](#ruby-native-extensions--shared-toolchains-one-per-gcc-version).
+
+The hook runs after every `mise use -g` and `mise install`, whether or not
+mise installed anything, so a Ruby that was already on the machine, from a
+test run say, is linked as well. What the hook cannot do is make a link that
+needs administrator rights: from a terminal that is not elevated it only
+warns. Its last lines say what each Ruby got. If one was not linked, run the
+worker by hand, as
+[Install a Ruby for one test run](#install-a-ruby-for-one-test-run) shows.
 
 #### Install a Ruby for one test run
 
