@@ -109,8 +109,13 @@ foreach ($line in (Get-Content $miseConfig -ErrorAction SilentlyContinue)) {
     if ($inTools -and $line -match '^\s*["\w.:-]+\s*=') { $toolCount++ }
 }
 
+# From the drive root and with --global, so that the answer is about what
+# this repo declares and not about the directory the script was started in.
+# Started inside a project that has its own mise config, `mise ls --current`
+# lists that project's versions, and the check then fails on a healthy machine.
 Test-Outcome 'mise has every pinned tool' "$toolCount tools, none missing" {
-    mise ls --current
+    Push-Location "$env:SystemDrive\"
+    try { mise ls --global } finally { Pop-Location }
 } {
     param($found)
     $rows = @($found -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch '^Tool\s' })
