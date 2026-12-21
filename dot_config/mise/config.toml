@@ -3,11 +3,11 @@
 # `mise upgrade` leaves an exact version alone.
 ant = "1.10.15"
 java = "zulu-21.52.15.0"
-node = "26.5.0"
-ruby = "4.0.6"
-python = "3.14.6"
-go = "1.26.5"
-rust = "1.97.1"
+node = "26.15.1"
+ruby = "4.0.10"
+python = "3.15.3"
+go = "1.27.5"
+rust = "1.100.1"
 
 # The newest release. `mise install` installs the newest one on a machine
 # that has none, and after that leaves the installed one alone. `mise upgrade`

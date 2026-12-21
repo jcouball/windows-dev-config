@@ -379,6 +379,14 @@ that major's final build and the libraries of the same period. Check the same
 listing for anything else that changed just before the day you pick. The
 gcc 16 date stops one day short of OpenSSL 4 for that reason.
 
+The Rubies have since crossed that line themselves. RubyInstaller's 4.0.10,
+the pinned Ruby, ships OpenSSL 4.1, and the gcc 16 toolchain still holds 3.6.
+A gem that links OpenSSL therefore builds against 3.6 while Ruby loads its own
+4.1. That works for a gem that keeps to its own copy: `puma` was built that
+way and served HTTPS to `net/http` in one process. It would not work for a gem
+that hands an OpenSSL object from Ruby's own extension to its C code. If one
+turns up, move the gcc 16 date past OpenSSL 4.
+
 Then `chezmoi apply`. Script 06 builds the toolchain, about 1 GB and a few
 minutes, and relinks any Ruby that was making do with a neighbour. If the
 compiler in the result is not the `version` you wrote, the build fails and
@@ -474,7 +482,7 @@ Windows `PATH`, so neither is on it. Add both inside the shell, at the end of
 
 ```powershell
 $env:MSYSTEM = 'UCRT64'
-& "$HOME\.local\opt\msys2\gcc16\usr\bin\bash.exe" -lc 'PATH=$PATH:$(cygpath -f - <<<$LOCALAPPDATA)/mise/installs/ruby/4.0.6/bin:$(cygpath -f - <<<$PROGRAMFILES)/Git/cmd; ruby --version; git --version; gcc --version'
+& "$HOME\.local\opt\msys2\gcc16\usr\bin\bash.exe" -lc 'PATH=$PATH:$(cygpath -f - <<<$LOCALAPPDATA)/mise/installs/ruby/4.0.10/bin:$(cygpath -f - <<<$PROGRAMFILES)/Git/cmd; ruby --version; git --version; gcc --version'
 ```
 
 The command has no quotes in it on purpose. Windows PowerShell 5.1 and pwsh 7
@@ -496,7 +504,7 @@ $env:MSYSTEM = 'UCRT64'
 ```
 
 ```sh
-PATH=$PATH:$(cygpath -f - <<<$LOCALAPPDATA)/mise/installs/ruby/4.0.6/bin:$(cygpath -f - <<<$PROGRAMFILES)/Git/cmd
+PATH=$PATH:$(cygpath -f - <<<$LOCALAPPDATA)/mise/installs/ruby/4.0.10/bin:$(cygpath -f - <<<$PROGRAMFILES)/Git/cmd
 home=$(cygpath -f - <<<$USERPROFILE)
 cd "$home/ruby" && ./autogen.sh
 mkdir -p "$home/ruby-build" && cd "$home/ruby-build"
