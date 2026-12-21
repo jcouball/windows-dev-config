@@ -300,6 +300,11 @@ The script's header has the details.
 
 ### Layer 3 — language runtimes
 
+These playbooks are this repo's steps around mise: which file changes, and how
+the change gets back to the repo. The mise commands themselves, with what each
+option is for, are in the [mise cheat sheet](https://github.com/jcouball/dev-config/blob/main/mise.md),
+which every machine shares.
+
 #### Upgrade a language version
 
 ```powershell
@@ -310,6 +315,12 @@ chezmoi re-add ~/.config/mise/config.toml
 
 `mise use -g` rewrites `config.toml`, so that file must go back to the repo. It
 is the declaration a rebuild replays.
+
+`mise outdated --bump` lists the newer release of each pinned tool. `--bump` is
+required: without it `mise outdated` looks only within an exact pin and reports
+nothing for one. `mise upgrade --bump` would move every pin at once, `java`,
+`ant` and Ruby included, so on this machine move one tool at a time with
+`mise use -g`.
 
 A Ruby bump needs no toolchain work. mise's postinstall hook links the new
 Ruby to the shared toolchain for its gcc version as soon as it is installed, and
