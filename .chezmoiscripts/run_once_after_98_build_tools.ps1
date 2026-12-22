@@ -1,4 +1,4 @@
-# Verify the Visual Studio 2022 Build Tools C++ workload is present.
+# Install the Visual Studio 2022 Build Tools C++ workload if it is missing.
 #
 # THIS SCRIPT DOES REAL WORK - it is not a safety net. Verified on a clean VM.
 #
@@ -16,20 +16,35 @@
 #
 # Needed because rustup defaults to the msvc toolchain, which requires link.exe.
 # node-gyp needs it too, for npm packages with native modules.
+#
+# after_ AND NUMBERED 98, so a failure here costs no other script its run.
+# chezmoi stops at the first script that exits non-zero, and nothing in an
+# apply needs the workload: mise only downloads rust. Only script 99 comes
+# later. It reports what script 01 could not install, and is skipped when this
+# script fails. Give a new script a lower number than this one.
+#
+# A FAILURE EXITS 1. chezmoi records a run_once script as done when it exits 0,
+# and never runs it again. This script used to warn and exit 0, which left the
+# machine without a linker for good. Script 01 relies on this too: it lets the
+# apply go on when the Build Tools package fails, because this script installs
+# the package itself, and keeps trying until the workload is there.
+#
+# link.exe IS WHAT IS LOOKED FOR, not the MSVC folder above it: an install that
+# stopped partway could leave the folder with no linker in it. verify.ps1 looks
+# for the same file.
 
-$vcTools = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC'
+$linker = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe'
 
-if (Test-Path $vcTools) {
-    $v = (Get-ChildItem $vcTools -Directory | Select-Object -Last 1).Name
-    Write-Host "C++ build tools present (MSVC $v)"
-    return
+if (Test-Path $linker) {
+    Write-Host "C++ build tools present ($((Get-Item $linker | Select-Object -Last 1).FullName))"
+    exit 0
 }
 
-Write-Warning 'Build Tools present but the C++ workload is missing.'
+Write-Warning 'The Build Tools C++ workload is missing: there is no link.exe.'
 Write-Host 'Adding the workload explicitly (several GB, no progress bar)...'
 
 # --force is REQUIRED here, not defensive. Script 01's `winget import` has
-# already installed the package -- without the workload, because import records
+# normally installed the package -- without the workload, because import records
 # InitialOverrideArguments in the manifest but does not apply them. A plain
 # `winget install` against an installed package answers "no available upgrade"
 # and silently skips the --override, leaving the workload missing and rust
@@ -43,8 +58,14 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --force `
     --accept-package-agreements --accept-source-agreements `
     --override '--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
 
-if (Test-Path $vcTools) {
+$code = $LASTEXITCODE
+
+# Whether link.exe is there decides, not winget's exit code.
+if (Test-Path $linker) {
     Write-Host 'C++ workload installed.'
-} else {
-    Write-Warning 'Still missing - rust will fail at link time. Check the --override arguments.'
+    exit 0
 }
+
+Write-Warning ("winget install ended with exit code $code and link.exe is still missing, so rust will fail at " +
+    'link time. Rerun chezmoi apply once it is fixed: this script runs again.')
+exit 1

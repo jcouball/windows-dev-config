@@ -64,20 +64,19 @@ if (-not (Test-Path $manifest)) {
 $portableIds = @('Anthropic.ClaudeCode', 'jdx.mise', 'topgrade-rs.topgrade')
 
 # PACKAGES THE APPLY STOPS FOR. A script that runs once is recorded as done
-# when it exits 0, and four of them exit 0 with their work not done when a
+# when it exits 0, and three of them exit 0 with their work not done when a
 # package is missing: the two numbered 02 leave out PowerShell 7's execution
 # policy and its profile stub when pwsh.exe is not there, and script 08 leaves
-# Git's Unix tools off PATH when Git is not. Script 03 installs Build Tools
-# itself, with the C++ workload, and only warns when that fails too; an import
-# that installed Build Tools later would leave it without the workload. Run
-# after a failed import, they would never run again, and the package arriving
-# later would not bring them back. So when one of these fails, this script exits 1 and the apply stops
+# Git's Unix tools off PATH when Git is not. Run after a failed import, they
+# would never run again, and the package arriving later would not bring them
+# back. So when one of these fails, this script exits 1 and the apply stops
 # before them, as it did for every failure before 2026-12.
 #
 # Add a package here when a run_once script needs it and exits 0 without it.
 # A script that exits 1 without its package, as 04 and 16 do, needs no entry:
-# chezmoi runs it again.
-$neededIds = @('Git.Git', 'Microsoft.PowerShell', 'Microsoft.VisualStudio.2022.BuildTools')
+# chezmoi runs it again. Nor does Build Tools: script 98 installs it, with the
+# C++ workload, and exits 1 until the workload is there.
+$neededIds = @('Git.Git', 'Microsoft.PowerShell')
 
 # The manifest as two manifests: the packages named in $Ids, and the rest.
 # A source left with no packages is dropped. Either may come back empty, with

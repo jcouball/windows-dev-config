@@ -37,7 +37,7 @@ if ($pins -match '\sMicrosoft\.Edge\s') {
     exit 0
 }
 
-# --source winget for the reason script 03 gives: a fresh image's msstore source
+# --source winget for the reason script 98 gives: a fresh image's msstore source
 # fails its certificate check and winget then refuses to pick a source.
 & winget pin add --id Microsoft.Edge --exact --source winget --accept-source-agreements --disable-interactivity
 if ($LASTEXITCODE -ne 0) {
