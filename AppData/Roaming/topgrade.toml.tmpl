@@ -34,6 +34,24 @@ only = [
 #   cargo, npm, pip -- layer 4. Subordinate to whatever runtime mise installed;
 #            sweeping them independently can break that pairing.
 
+# winget cannot replace topgrade.exe while it is running: "Access is denied",
+# and the winget step is reported as FAILED. With self_rename, topgrade moves
+# its own exe to a folder under %TEMP% when it starts, winget writes the new
+# one, and topgrade moves the old one back only if winget wrote none.
+#
+# IT IS OFF WHERE topgrade IS A SYMLINK. A rebuild installs topgrade with a
+# link to it in WinGet\Links. There, self_rename moves the link and not the
+# exe, and the link is then deleted: after one run, a dry run included,
+# `topgrade` is not found. Upgrading topgrade once by hand from a terminal that
+# is not elevated replaces the link with an entry on the user PATH. The next
+# `chezmoi apply` then finds no link and turns this on. sophon has no link.
+#
+# A run that is killed never moves the exe back, and `topgrade` is then not
+# found. "Update everything" in the README has the commands for both cases.
+{{- $link := joinPath (env "LOCALAPPDATA") "Microsoft/WinGet/Links/topgrade.exe" }}
+[windows]
+self_rename = {{ if lstat $link }}false{{ else }}true{{ end }}
+
 # topgrade runs each command as `pwsh -c "<command>"` on Windows, so $HOME
 # expands. Last means after the chezmoi step, so a pin pulled this run counts,
 # and after the winget step, whose upgrade of mise can remove mise from the
@@ -48,7 +66,8 @@ only = [
 # because "mise on PATH" may have just put mise back and this process still
 # has the PATH it started with. topgrade runs the commands in the order they
 # are written here, so this one comes after "mise on PATH". That was checked
-# with topgrade 17.13.0 and a config written in reverse alphabetical order.
+# with topgrade 17.13.0 and a config written in reverse alphabetical order,
+# and this file's own order with 18.0.0.
 [commands]
 "mise on PATH" = '& "$HOME\.local\bin\mise-path.ps1"'
 "mise upgrade" = '$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User"); mise plugins update && mise upgrade --yes'
