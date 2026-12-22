@@ -12,7 +12,6 @@
 [misc]
 only = [
     "winget",                 # applications and core CLI tools (layer 2)
-    "system",                 # Windows Update
     "shell",                  # PowerShell modules
     "vscode",                 # editor extensions
     "chezmoi",                # pull windows-dev-config and re-apply
@@ -21,6 +20,10 @@ only = [
 ]
 
 # Deliberately NOT in the list:
+#
+#   system -- Windows Update. Windows installs its own updates. The step needs
+#            the PSWindowsUpdate module, which nothing here installs, and an
+#            elevated terminal, which topgrade is not run from.
 #
 #   mise  -- layer 3. The runtimes in ~/.config/mise/config.toml are pinned to
 #            exact versions, and the JRuby build depends on java 21 and ant
