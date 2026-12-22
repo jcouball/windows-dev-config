@@ -1226,27 +1226,29 @@ times, and it lasts only if a new `clean-windows` checkpoint captures it.
 `certify.ps1` run prints the days and the rearms left, and warns under 30
 days.
 
-The licence state of the `clean-windows` checkpoint, read on 2026-11-22 with
-`slmgr /dlv` and `slmgr /xpr` after a restore:
+The licence state of the `clean-windows` checkpoint, as
+`recertify-checkpoint.ps1 -Rearm` printed it on 2026-12-22. The certification
+run that restored the checkpoint later that day found 89 days and one rearm
+left:
 
 | | |
 | --- | --- |
 | Installed | 2026-10-22 |
-| Licence expires | 2027-01-20 |
-| Rearms remaining | 2 |
+| Licence expires | 2027-03-22 |
+| Rearms remaining | 1 |
 
 A rearm starts 90 days from the day it runs, so an early one throws the
 remaining days away. With 30 days left as the earliest point worth doing it,
-that is 2026-12-21. Update this table whenever a rearm is captured in a new
+that is 2027-02-20. Update this table whenever a rearm is captured in a new
 checkpoint. `recertify-checkpoint.ps1 -Rearm` ends by printing the new
 numbers.
 
-The two rearms are all this VM has. Each done just before expiry, they carry
-it to about 2027-04-20 and then about 2027-07-19. After that nothing extends
-the licence. Restoring an older checkpoint does not, because it has the same
-install date. The VM then has to be made again from the evaluation ISO, which
-starts a new 90 days. This README gives the VM's settings above but not the
-steps to build it, so write them down when that is next done.
+The one rearm left is the last this VM has. Done just before expiry, it carries
+the VM to about 2027-06-20. After that nothing extends the licence. Restoring
+an older checkpoint does not, because it has the same install date. The VM then
+has to be made again from the evaluation ISO, which starts a new 90 days. This
+README gives the VM's settings above but not the steps to build it, so write
+them down when that is next done.
 
 There are two traps. Connect with `vmconnect` **before** starting the VM, or
 the "press any key to boot from CD" prompt expires and you land at
@@ -1275,11 +1277,12 @@ makes the VM unlike a new machine in one respect, on purpose. A new machine can
 hit the same failure, and [Rebuild from nothing](#rebuild-from-nothing) says
 what to do then.
 
-The current `clean-windows` was taken on 2026-11-20 from the checkpoint of
-2026-10-22, which is kept as `clean-windows-2026-10-22`, with nothing changed
-but that policy. It still carries October's Windows, and a restart that was
-pending when the first checkpoint was taken; rebuilds have always passed with
-that.
+The current `clean-windows` was taken on 2026-12-22 from the checkpoint of
+2026-11-20, which is kept as `clean-windows-2026-11-20`, with the licence
+rearmed. That one came from the first checkpoint, kept as
+`clean-windows-2026-10-22`, with nothing changed but the update policy. The
+current one still carries October's Windows. The restart that was pending in
+the two older checkpoints is gone, because the rearm restarted the VM.
 
 #### Making a new checkpoint
 
