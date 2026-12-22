@@ -662,23 +662,29 @@ both, so be sure.
 
 #### Update everything
 
-In a terminal that is **not** elevated, at sophon's desktop:
+At sophon's desktop, first in an **elevated** terminal:
+
+```powershell
+winget upgrade --all
+```
+
+Then in a terminal that is **not** elevated:
 
 ```powershell
 topgrade --dry-run
 topgrade
 ```
 
-winget refuses to upgrade a portable package from an elevated terminal, and
-topgrade is one. So are mise and Claude Code. Stay at the desktop while it
-runs: a package that needs administrator rights shows an elevation prompt, and
-the run waits until it is answered. To upgrade a package whose prompt was
-missed or declined, run this afterwards in an elevated terminal. It fails on
-any portable package that is still out of date:
+The first command is for the packages that need administrator rights. From a
+terminal that is not elevated, each of their installers shows an elevation
+prompt of its own, and the run waits until it is answered. An elevated terminal
+asks once, when it opens.
 
-```powershell
-winget upgrade --all
-```
+The second is for everything else. winget refuses to upgrade a portable package
+from an elevated terminal, and topgrade is one. So are mise and Claude Code. The
+first command reports them as failed when they are out of date, and topgrade's
+winget step then upgrades them. Stay at the desktop for it: a package the first
+command did not upgrade can still show a prompt.
 
 The first run of a new major version of topgrade prints its breaking changes
 and asks "Continue?". Read them, then answer yes.
@@ -2669,18 +2675,19 @@ at the top.
 | When | Command | Why |
 | --- | --- | --- |
 | Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
-| Weekly | `topgrade` | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves arbitre, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
+| Weekly | `winget upgrade --all`, elevated | Upgrades the packages that need administrator rights, without a prompt for each. |
+| Weekly, after that | `topgrade`, not elevated | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves arbitre, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
 | When adding a tool | `winget install` then `Update-WingetManifest` | Install, then re-snapshot. Commit both together. |
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |
 | Monthly, or never | `chezmoi verify` | Optional audit that every managed file matches its declared state. |
 
-**Run topgrade from a terminal that is not elevated, at the desktop, with Warp
-and Teams closed.** [Update everything](#update-everything) says why, and what
-an elevated terminal is still for. A run that stops with no output, no error
-and no CPU use is waiting for an elevation prompt: look for it on the taskbar.
-Packages that update themselves (`Microsoft.AppInstaller`, `Warp`) cannot be
-upgraded while running.
+**Run `winget upgrade --all` elevated, then topgrade from a terminal that is not
+elevated, at the desktop, with Warp and Teams closed.**
+[Update everything](#update-everything) says why there are two. A run that stops
+with no output, no error and no CPU use is waiting for an elevation prompt: look
+for it on the taskbar. Packages that update themselves (`Microsoft.AppInstaller`,
+`Warp`) cannot be upgraded while running.
 
 Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
