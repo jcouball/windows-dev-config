@@ -1420,7 +1420,7 @@ Each tool in `dot_config/mise/config.toml` is set one of two ways.
 | python | an exact version | the file is edited |
 | ruby | an exact version | the file is edited |
 | rust | an exact version | the file is edited |
-| arbitre (`github:jdx/arbitre`) | `latest` | a new release is out and `mise upgrade` runs |
+| arbitre | `latest` | a new release is out and `mise upgrade` runs |
 | lychee | `latest` | a new release is out and `mise upgrade` runs |
 | markdownlint (`npm:markdownlint-cli`) | `latest` | a new release is out and `mise upgrade` runs |
 | shellcheck | `latest` | a new release is out and `mise upgrade` runs |
@@ -1438,14 +1438,6 @@ file that the check then fails.
 arbitre lints GitHub Actions workflows. It is a fork of actionlint that is
 under active development; actionlint's last release was in March 2026.
 Before version 3 arbitre was called jactionlint.
-
-The config names arbitre by its GitHub repository, `github:jdx/arbitre`, and
-not by the short name. mise looks a short name up in a list built into its
-own binary, and arbitre is in that list only from mise 2026.12.11. winget
-installs mise, and it can be behind: on 2026-12-21 it had 2026.12.10, and a
-rebuild with `arbitre = "latest"` stopped at `mise install`. The `github:`
-form downloads the release from the repository and needs no entry in the
-list.
 
 Two things about `latest`:
 

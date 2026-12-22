@@ -14,16 +14,7 @@ rust = "1.100.1"
 # is what moves it, and topgrade runs that every week (topgrade.toml).
 # Lints GitHub Actions workflows. A fork of actionlint that is under active
 # development. Before version 3 it was called jactionlint.
-#
-# It is named by its GitHub repository, not by the short name `arbitre`. The
-# short name is looked up in the tool list built into the mise binary, and
-# arbitre is in that list only from mise 2026.12.11. winget installs mise,
-# and a rebuild gets whichever mise winget has that day: on 2026-12-21 that
-# was 2026.12.10, where `arbitre = "latest"` stops `mise install` with
-# "arbitre not found in mise tool registry" and the apply with it. The
-# `github:` form downloads the release from the repository and needs no
-# entry in that list.
-"github:jdx/arbitre" = "latest"
+arbitre = "latest"
 shellcheck = "latest"
 lychee = "latest"
 "npm:markdownlint-cli" = "latest"
