@@ -12,10 +12,8 @@ rust = "1.100.1"
 # The newest release. `mise install` installs the newest one on a machine
 # that has none, and after that leaves the installed one alone. `mise upgrade`
 # is what moves it, and topgrade runs that every week (topgrade.toml).
-actionlint = "latest"
-# A fork of actionlint that is under active development, installed beside it
-# so that repos can be moved from one to the other. Its command is `arbitre`.
-# Before version 3 it was called jactionlint.
+# Lints GitHub Actions workflows. A fork of actionlint that is under active
+# development. Before version 3 it was called jactionlint.
 #
 # It is named by its GitHub repository, not by the short name `arbitre`. The
 # short name is looked up in the tool list built into the mise binary, and
