@@ -122,8 +122,8 @@ Test-Outcome 'mise has every pinned tool' "$toolCount tools, none missing" {
     $toolCount -gt 0 -and $rows.Count -eq $toolCount -and $found -notmatch '\(missing\)'
 }
 
-Test-Outcome 'the MSVC tools are installed' 'the folder exists' {
-    Test-Path 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC'
+Test-Outcome 'the MSVC tools are installed (script 98)' 'link.exe exists' {
+    Test-Path 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe'
 } { param($found) $found -eq 'True' }
 
 Test-Outcome 'JAVA_HOME is set in a new shell' 'a folder that exists' {

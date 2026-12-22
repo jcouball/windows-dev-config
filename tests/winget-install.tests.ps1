@@ -332,7 +332,7 @@ Check 'next: the failed run of 2026-12-11, Chrome alone, with the script''s own 
 $r = Get-WingetFailedNext @(Get-WingetFailedIds $german) $true $neededIds
 Check 'next: an import in another language, which names no package, is stop' ($r -eq 'stop') $r
 $r = Get-WingetFailedNext @('Microsoft.VisualStudio.2022.BuildTools') $false $neededIds
-Check 'next: Build Tools, with the script''s own list, is stop' ($r -eq 'stop') $r
+Check 'next: Build Tools, with the script''s own list, is record, because script 98 installs it' ($r -eq 'record') $r
 $all = Ids $real
 Check "next: each package the apply stops for is in the real manifest ($($neededIds -join ', '))" (@($neededIds | Where-Object { $all -notcontains $_ }).Count -eq 0)
 

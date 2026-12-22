@@ -237,13 +237,12 @@ winget's manifest. The script is in two parts for that reason:
 **The apply still stops at script 01 in three cases.** It exits 1 there, as
 it did for every failure before:
 
-- **A package in script 01's `$neededIds` failed:** Git, PowerShell 7 or
-  Build Tools. Four scripts that run once exit 0 without doing their work
-  when one of those is missing: the two numbered 02 leave out PowerShell 7's
-  execution policy and its profile stub, script 08 leaves Git's Unix tools
-  off `PATH`, and script 03 only warns when its own install of Build Tools
-  fails too. chezmoi would record them as done, and the package arriving
-  later would not bring them back.
+- **A package in script 01's `$neededIds` failed:** Git or PowerShell 7.
+  Three scripts that run once exit 0 without doing their work when one of
+  those is missing: the two numbered 02 leave out PowerShell 7's execution
+  policy and its profile stub, and script 08 leaves Git's Unix tools off
+  `PATH`. chezmoi would record them as done, and the package arriving later
+  would not bring them back.
 - **winget failed and named no package,** as when a source cannot be reached.
   The package that failed may then be a needed one. This is also what
   happens on a Windows that is not in English: script 01 reads winget's
@@ -252,7 +251,10 @@ it did for every failure before:
 
 Add a package to `$neededIds` when a `run_once` script needs it and exits 0
 without it. A script that exits 1 without its package, as 04 and 16 do, needs
-no entry.
+no entry. Build Tools needs none either: script 98 installs it, with the C++
+workload, and exits 1 until the workload is there. When script 98 fails,
+script 99 does not run in that apply, and what winget could not install is
+then in script 01's output and in `verify.ps1`.
 
 The record is also what brings script 01 back. Script 01's text has the hash
 of the record in it, beside the hash of the manifest, and chezmoi runs a
@@ -1535,7 +1537,6 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_onchange_01_winget_install.ps1.tmpl          winget import, the portable packages separately; records a failure
   run_once_02_powershell_execution_policy.ps1      let 5.1 load the stubs at all
   run_once_02_powershell_profile_stubs.ps1         stubs at $PROFILE, wherever that is
-  run_once_03_build_tools.ps1                      VS Build Tools C++ workload
   run_onchange_after_04_mise_install.ps1.tmpl      materialise the runtimes
   run_onchange_after_05_terminal_default_profile.ps1.tmpl   point Terminal at pwsh 7
   run_onchange_after_06_ruby_toolchains.ps1.tmpl   MSYS2 toolchains for native gems
@@ -1551,6 +1552,7 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_onchange_after_16_tailscale.ps1              keep Tailscale connected with nobody signed in
   run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
   run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
+  run_once_after_98_build_tools.ps1                VS Build Tools C++ workload, late so that a failure costs no other script
   run_after_99_winget_failures.ps1                 fail the apply when script 01 recorded a failure, on every apply
 ```
 
@@ -2732,9 +2734,11 @@ alternative would need `rustup set default-host`, whose state lives in
 
 `winget export` does record `InitialOverrideArguments`, but `winget import`
 does not apply them. The data survives the round-trip and the effect does not.
-Script 03 exists for that, and needs `--force` because a plain `winget install`
+Script 98 exists for that, and needs `--force` because a plain `winget install`
 against an already-installed package answers "no available upgrade" and skips
-the override.
+the override. It exits 1 while `link.exe` is missing, so chezmoi runs it again
+on the next apply. It runs near the end because nothing else in an apply needs
+the workload.
 
 ### Ruby native extensions — shared toolchains, one per gcc version
 
