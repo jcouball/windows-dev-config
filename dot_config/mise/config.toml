@@ -27,6 +27,13 @@ lychee = "latest"
 [settings]
 npm.shell_out = true
 
+# How long mise waits for a tool's list of versions, which `latest` needs. The
+# default is 20s, and for an npm package the list comes from running npm. On a
+# new machine that is npm's first start, while other tools are still being
+# unpacked: on 2026-12-22 it took over 20s in a certification run, and
+# `mise install` and the apply failed with it.
+fetch_remote_versions_timeout = "60s"
+
 # After every `mise install`, link any Ruby that has no MSYS2 toolchain yet to
 # the shared one for its gcc version. Without this a Ruby installed outside a
 # `chezmoi apply` would have no compiler until the next one. -LinkOnly never
