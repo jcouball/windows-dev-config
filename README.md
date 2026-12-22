@@ -686,6 +686,9 @@ first command reports them as failed when they are out of date, and topgrade's
 winget step then upgrades them. Stay at the desktop for it: a package the first
 command did not upgrade can still show a prompt.
 
+Neither command updates Windows. Windows installs its own updates, and some wait
+for a restart: when Start > Power says "Update and restart", do it.
+
 The first run of a new major version of topgrade prints its breaking changes
 and asks "Continue?". Read them, then answer yes.
 
@@ -1396,7 +1399,7 @@ only machine it configures today.
 | 2 | **winget** | **Applications and stable CLI tools.** Git, VS Code, Chrome, 1Password, Docker, `gh`, `jq`, `rg`, chezmoi itself. Driven from `winget-packages.json`. |
 | 3 | **mise** | **All runtimes and tools.** Pinned exactly and never swept: ant, go, java, node, python, ruby, rust. Following their newest release: arbitre, lychee, markdownlint (an npm package, which mise installs by calling npm), shellcheck. See [Pinned, or the newest release](#pinned-or-the-newest-release). |
 | 4 | npm, uv, gem, cargo | **Libraries and runtime-scoped tools.** `prettier`, `yamllint`, `@github/copilot`. Subordinate to layer 3. |
-| 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus Windows Update, VS Code, gh extensions and chezmoi, and runs `mise upgrade` for the layer 3 tools that follow their newest release. |
+| 5 | **topgrade** | **Owns nothing.** Dispatches layers 2 and 4 plus VS Code, gh extensions and chezmoi, and runs `mise upgrade` for the layer 3 tools that follow their newest release. |
 | 6 | WSL | **Escape hatch** for POSIX-only tooling: `skopeo`, `redis`, `htop`, GNU autotools. Separate machine, separate management. |
 
 `mise activate pwsh` exports `JAVA_HOME`, `ANT_HOME`, `GOROOT`, `CARGO_HOME` and
@@ -2676,7 +2679,7 @@ at the top.
 | --- | --- | --- |
 | Immediately after editing any config by hand | `chezmoi re-add` | The one habit that makes this work. Skip it once and the repo no longer matches the machine. |
 | Weekly | `winget upgrade --all`, elevated | Upgrades the packages that need administrator rights, without a prompt for each. |
-| Weekly, after that | `topgrade`, not elevated | Sweeps winget, VS Code, gh extensions, Windows Update, and pulls the repo. Then checks that mise is still on `PATH`, moves arbitre, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
+| Weekly, after that | `topgrade`, not elevated | Sweeps winget, VS Code and gh extensions, and pulls the repo. Then checks that mise is still on `PATH`, moves arbitre, lychee, markdownlint and shellcheck to their newest release, and checks that sshd's pwsh is current. |
 | Weekly, before topgrade | `chezmoi status` | Catches files changed on disk that never made it back. |
 | When adding a tool | `winget install` then `Update-WingetManifest` | Install, then re-snapshot. Commit both together. |
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |
