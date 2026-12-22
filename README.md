@@ -8,7 +8,7 @@ and [jcouball/ubuntu-dev-config](https://github.com/jcouball/ubuntu-dev-config) 
 This repo is scoped to one machine deliberately. It has no OS templating, so
 every file is the file. The cost is that `topgrade.toml` and
 `~/.claude/CLAUDE.md` exist in all three repos and will drift. The benefit is
-that nothing here needs a conditional.
+that nothing here needs a conditional on the operating system.
 
 The three are worked on together in
 [jcouball/dev-config](https://github.com/jcouball/dev-config), the workspace
@@ -662,10 +662,51 @@ both, so be sure.
 
 #### Update everything
 
+In a terminal that is **not** elevated, at sophon's desktop:
+
 ```powershell
 topgrade --dry-run
 topgrade
 ```
+
+winget refuses to upgrade a portable package from an elevated terminal, and
+topgrade is one. So are mise and Claude Code. Stay at the desktop while it
+runs: a package that needs administrator rights shows an elevation prompt, and
+the run waits until it is answered. To upgrade a package whose prompt was
+missed or declined, run this afterwards in an elevated terminal. It fails on
+any portable package that is still out of date:
+
+```powershell
+winget upgrade --all
+```
+
+The first run of a new major version of topgrade prints its breaking changes
+and asks "Continue?". Read them, then answer yes.
+
+**If `topgrade` is not found after a run was killed or the machine restarted
+during one,** put it back, in a terminal that is not elevated:
+
+```powershell
+winget install --id topgrade-rs.topgrade --source winget --force
+```
+
+`self_rename` in `topgrade.toml` is why: topgrade moves its own exe to a folder
+under `%TEMP%` while it runs, so that winget can replace it, and a killed run
+never moves it back. Without `--force`, winget does nothing when there is no
+newer version. A run that upgraded topgrade leaves the old exe in a `.tmp`
+folder under `%TEMP%`, which can be deleted.
+
+**On a rebuilt machine, `self_rename` starts off,** and topgrade cannot upgrade
+itself. The winget step reports `FAILED` when there is a newer topgrade. Upgrade
+it by hand once, in a terminal that is not elevated, and apply:
+
+```powershell
+winget upgrade --id topgrade-rs.topgrade --source winget
+chezmoi apply
+```
+
+The comments in `topgrade.toml` say why. Open a new terminal afterwards, for the
+changed `PATH`.
 
 #### Find out what drifted
 
@@ -1405,7 +1446,7 @@ Two things about `latest`:
   therefore gets the newest release of the day it runs.
 - **`mise upgrade` moves it,** and leaves every pinned tool where it is.
   topgrade runs `mise plugins update` and then `mise upgrade` each week as a
-  custom command (`AppData/Roaming/topgrade.toml`). To move them by hand, run
+  custom command (`AppData/Roaming/topgrade.toml.tmpl`). To move them by hand, run
   `mise upgrade`. mise marks the version it replaced to be pruned a day
   later.
 
@@ -1474,7 +1515,7 @@ dot_claude/CLAUDE.md                  Claude Code: communication preferences, an
 dot_config/powershell/profile.ps1     mise activation; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
 dot_config/mise/config.toml           the mise tools, each pinned or at `latest`; the setting that has mise call npm; the hook that links a new Ruby
-AppData/Roaming/topgrade.toml         update policy - NOT dot_config, see below
+AppData/Roaming/topgrade.toml.tmpl    update policy - NOT dot_config, see below
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
 dot_local/bin/ruby-toolchains.ps1.tmpl   build the MSYS2 toolchains, link each Ruby to one
@@ -2634,10 +2675,12 @@ at the top.
 | Per project | `mise install` | Runtimes are project-scoped. Never on a schedule. |
 | Monthly, or never | `chezmoi verify` | Optional audit that every managed file matches its declared state. |
 
-**Run bulk upgrades from an elevated terminal, with Warp and Teams closed.** A
-non-elevated run gets partway and then blocks invisibly on an elevation prompt it
-cannot display: no output, no error, zero CPU. Packages that update themselves
-(`Microsoft.AppInstaller`, `Warp`) cannot be upgraded while running.
+**Run topgrade from a terminal that is not elevated, at the desktop, with Warp
+and Teams closed.** [Update everything](#update-everything) says why, and what
+an elevated terminal is still for. A run that stops with no output, no error
+and no CPU use is waiting for an elevation prompt: look for it on the taskbar.
+Packages that update themselves (`Microsoft.AppInstaller`, `Warp`) cannot be
+upgraded while running.
 
 Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
