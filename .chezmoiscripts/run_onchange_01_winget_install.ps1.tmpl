@@ -224,9 +224,9 @@ function Test-Elevated() {
 # --disable-interactivity: an unattended rebuild must never stop on a prompt.
 #
 # NOTE: `winget import` has no --silent flag (unlike `winget install`), so
-# installers that launch their own UI will do so mid-run -- Warp opens a welcome
-# window. The rebuild is therefore not fully unattended: expect windows to appear
-# and steal focus. Nothing breaks; it just needs a human nearby.
+# installers that launch their own UI will do so mid-run. The rebuild is
+# therefore not fully unattended: expect windows to appear and steal focus.
+# Nothing breaks; it just needs a human nearby.
 $importFlags = '--ignore-unavailable', '--no-upgrade', '--disable-interactivity',
     '--accept-package-agreements', '--accept-source-agreements'
 
