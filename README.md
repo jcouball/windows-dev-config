@@ -18,7 +18,7 @@ they are cloned into. Issues that span more than one of them are filed there.
 | --- | --- |
 | Host | sophon, Windows 11 Pro, build 26200 |
 | Shell | PowerShell 7 (`pwsh`) |
-| Terminal | Windows Terminal (managed), Warp (by hand) |
+| Terminal | Windows Terminal (managed) |
 | Fonts | MesloLGS NF for terminals, Fira Code for the VS Code editor |
 | Package manager | winget 1.29 |
 | Runtimes | mise: runtimes and build tools pinned, linters at their newest release |
@@ -149,10 +149,6 @@ Afterwards, by hand:
 - If Windows Terminal or VS Code does not show `MesloLGS NF` or `Fira Code`
   after the first apply, restart the application. If it still does not, sign
   out of Windows and back in, because Windows loads a user's fonts at sign-in.
-- Warp if you want it, and Warp's own settings, which cannot be versioned. Set
-  Terminal font to `MesloLGS NF` under Settings, Appearance, Text. Warp keeps
-  that setting on the device and does not sync it, so a rebuilt machine starts
-  with Warp's default font.
 - Sign in to VS Code with GitHub and turn on Settings Sync. It brings the
   settings and the extensions, neither of which this repo manages.
 - Sign in to Telegram: scan its QR code from the phone app.
@@ -187,10 +183,8 @@ Update-WingetManifest
 
 `Update-WingetManifest` is a function in the managed PowerShell profile. It
 rewrites `winget-packages.json` from what is installed and strips the
-deliberate exclusions, which `winget export` keeps re-adding. There are two.
-`Warp.Warp` has an installer that takes a very long time and opens a welcome
-window in the middle of provisioning, so install it by hand when wanted.
-`Microsoft.Outlook` is the new Outlook, which Windows installs itself.
+deliberate exclusions, which `winget export` keeps re-adding. There is one:
+`Microsoft.Outlook`, the new Outlook, which Windows installs itself.
 
 **A portable package also goes in script 01's list.** A portable package is
 one winget unpacks into `%LOCALAPPDATA%\Microsoft\WinGet\Packages`, with no
@@ -984,11 +978,8 @@ as mise's hook does, which makes again any Ruby link it finds wrong. On a
 machine with a bad link, running the checks repairs it. The other builds a gem
 into a temporary folder and deletes the folder.
 
-Two of them need explaining. Script 09 is a designed no-op on a clean VM, so
-its check confirms nothing crept in, not that anything was deleted. Script 10's
-check proves the Warp veto is pre-seeded before Warp is ever installed, which
-is the scenario the script exists for and the one an already-configured
-machine cannot test.
+One of them needs explaining. Script 09 is a designed no-op on a clean VM, so
+its check confirms nothing crept in, not that anything was deleted.
 
 The SSH checks stop at the server's configuration. A login needs an authorized
 private key, and none lives on the VM, so try one from an authorized machine
@@ -1543,7 +1534,6 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_once_after_07_mise_shims_path.ps1            shims on user PATH, for cmd.exe
   run_once_after_08_git_unix_tools_path.ps1        Git's usr\bin on user PATH, for spawned Unix tools
   run_once_after_09_remove_stale_mise_version_pins.ps1   delete persisted MISE_*_VERSION env vars
-  run_once_after_10_disable_warp_autostart.ps1     veto Warp's run-at-sign-in registration
   run_onchange_after_11_openssh_server.ps1.tmpl    SSH server: keys only, LAN and tailnet only, ZIP pwsh
   run_once_after_12_winget_pin_edge.ps1            keep winget upgrade --all off Edge
   run_onchange_after_13_register_fonts.ps1.tmpl    register the downloaded fonts for this user
@@ -1594,24 +1584,6 @@ on `settings.json` so the next apply after Terminal has been opened finishes
 it. Script 14 sets the font of every profile to `MesloLGS NF` the same way, and
 waits for `settings.json` the same way. See
 [Fonts](#fonts--downloaded-by-chezmoi-registered-by-a-script).
-
-**Warp is a personal preference, installed by hand.** It is deliberately
-excluded from the manifest (its installer is extremely slow and opens a welcome
-window mid-provisioning), so a rebuild will not have it. Install it whenever you
-want it, and set its default shell to pwsh in its own settings:
-
-```powershell
-winget install Warp.Warp --source winget
-```
-
-Warp's shell preference cannot be scripted. See
-[Deliberately not managed](#deliberately-not-managed).
-
-Warp's installer also registers it to launch at every sign-in. Script 10 vetoes
-that the way Task Manager's "Disable" does, with a `StartupApproved` flag that
-Explorer honours over the Run entry itself. The veto therefore survives Warp
-updates, and it is pre-seeded on a rebuild so a later hand-install stays quiet.
-Launching Warp by hand is unaffected.
 
 | Shell | Use it for |
 | --- | --- |
@@ -2648,8 +2620,7 @@ at the top.
 1. **Install the shell.**
    `winget install Microsoft.PowerShell --source winget`. No terminal
    configuration is needed yet. Windows Terminal ships with Windows and script
-   05 sets its default profile later. Warp, if wanted, is a hand install at the
-   end.
+   05 sets its default profile later.
 2. **Install chezmoi and gh.**
    `winget install twpayne.chezmoi GitHub.cli --source winget`, then
    `gh auth login`. Neither will be on `PATH` in an already-running process.
@@ -2683,11 +2654,11 @@ at the top.
 | Monthly, or never | `chezmoi verify` | Optional audit that every managed file matches its declared state. |
 
 **Run `winget upgrade --all` elevated, then topgrade from a terminal that is not
-elevated, at the desktop, with Warp and Teams closed.**
+elevated, at the desktop, with Teams closed.**
 [Update everything](#update-everything) says why there are two. A run that stops
 with no output, no error and no CPU use is waiting for an elevation prompt: look
-for it on the taskbar. Packages that update themselves (`Microsoft.AppInstaller`,
-`Warp`) cannot be upgraded while running.
+for it on the taskbar. A package that updates itself (`Microsoft.AppInstaller`)
+cannot be upgraded while running.
 
 Nothing needs holding back any more. The JDK and Ruby both left winget for mise,
 so `winget upgrade --all` no longer touches anything a build depends on. The
@@ -3332,11 +3303,6 @@ this repo is public.
 - **VS Code extensions.** Settings Sync owns these, and this repo keeps no
   list. The Macs and rama declare theirs as well as syncing them. See
   [Install a VS Code extension](#install-a-vs-code-extension).
-- **Warp's settings.** Not by choice. Warp keeps them in
-  `%LOCALAPPDATA%\warp\Warp\data\warp.sqlite`, a binary database with no config
-  file to version. They will not survive a rebuild and must be redone by hand.
-  Windows Terminal's `settings.json` can be versioned, which is an
-  argument for it as the primary terminal.
 - **Windows Terminal's `settings.json`.** Terminal rewrites it whenever its
   generated profiles change, so chezmoi reported permanent drift, and constant
   false drift trains you to ignore the one command that tells you the repo is

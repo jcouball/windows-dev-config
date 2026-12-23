@@ -138,10 +138,6 @@ Test-Outcome 'no persisted MISE_*_VERSION pins (script 09)' 'none' {
     [Environment]::GetEnvironmentVariables('User').Keys -like 'MISE_*_VERSION'
 } { param($found) -not $found }
 
-Test-Outcome 'Warp autostart is vetoed (script 10)' 'an odd first byte' {
-    (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run').Warp[0]
-} { param($found) $found -match '^\d+$' -and ([int]$found -band 1) -eq 1 }
-
 # --- ssh (script 11) -------------------------------------------------------
 
 Write-Section 'SSH server'
