@@ -36,10 +36,14 @@
 #
 # One entry per file, and the folder is NOT `exact`: it also holds fonts this
 # repo does not manage, and chezmoi must leave them alone.
+#
+# GitHub can answer 503 for the MesloLGS NF files, and chezmoi does not retry a
+# download, so `urls` names a second host.
 {{ range .fonts.meslo.files -}}
 ["AppData/Local/Microsoft/Windows/Fonts/{{ .file }}"]
     type = "file"
     url = "https://github.com/romkatv/powerlevel10k-media/raw/{{ $.fonts.meslo.commit }}/{{ .file | replace " " "%20" }}"
+    urls = ["https://cdn.jsdelivr.net/gh/romkatv/powerlevel10k-media@{{ $.fonts.meslo.commit }}/{{ .file | replace " " "%20" }}"]
     checksum.sha256 = "{{ .sha256 }}"
 {{ end -}}
 
