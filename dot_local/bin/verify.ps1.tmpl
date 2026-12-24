@@ -138,6 +138,37 @@ Test-Outcome 'no persisted MISE_*_VERSION pins (script 09)' 'none' {
     [Environment]::GetEnvironmentVariables('User').Keys -like 'MISE_*_VERSION'
 } { param($found) -not $found }
 
+# --- pagers (script 19) ------------------------------------------------------
+
+Write-Section 'Pagers'
+
+Test-Outcome 'a command gets no pager' 'PAGER=cat.exe GIT_PAGER=cat.exe' {
+    $set = foreach ($name in 'PAGER', 'GIT_PAGER') { "$name=$([Environment]::GetEnvironmentVariable($name, 'User'))" }
+    $set -join ' '
+} { param($found) $found -eq 'PAGER=cat.exe GIT_PAGER=cat.exe' }
+
+# Start a pwsh that inherits PAGER and GIT_PAGER, and print their values after
+# the profile has run.
+function Get-PagerAfterProfile {
+    param([string[]]$Options = @())
+    $saved = $env:PAGER, $env:GIT_PAGER
+    try {
+        $env:PAGER = $env:GIT_PAGER = 'cat.exe'
+        & ([Environment]::ProcessPath) @Options -Command '"PAGER=$env:PAGER GIT_PAGER=$env:GIT_PAGER"; exit'
+    } finally {
+        $env:PAGER, $env:GIT_PAGER = $saved
+    }
+}
+
+Test-Outcome 'a command that loads the profile gets no pager' 'PAGER=cat.exe GIT_PAGER=cat.exe' {
+    Get-PagerAfterProfile
+} { param($found) $found -eq 'PAGER=cat.exe GIT_PAGER=cat.exe' }
+
+# The profile treats a pwsh started with -NoExit as a terminal.
+Test-Outcome 'a terminal keeps its pager' 'PAGER= GIT_PAGER=' {
+    Get-PagerAfterProfile -Options '-NoExit'
+} { param($found) $found -eq 'PAGER= GIT_PAGER=' }
+
 # --- ssh (script 11) -------------------------------------------------------
 
 Write-Section 'SSH server'

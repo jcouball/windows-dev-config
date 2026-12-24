@@ -28,6 +28,28 @@ if (Get-Command mise -ErrorAction SilentlyContinue) {
     (& mise activate pwsh) | Out-String | Invoke-Expression
 }
 
+# Return $true if PowerShell was started to run a command. -NoExit before the
+# command means a terminal, because VS Code starts its terminal that way.
+function Test-StartedForCommand {
+    param([string[]]$Arguments)
+
+    foreach ($argument in $Arguments) {
+        if ($argument -match '^(--?|/)noe(x|xi|xit)?$') { return $false }
+        if ($argument -match '^(--?|/)(c|com\w*|cwa|f|fi\w*|e|ec|en\w*)$') { return $true }
+    }
+    return $false
+}
+
+# Script 19 sets PAGER and GIT_PAGER to cat.exe so that commands do not page.
+# Unset them in a terminal only, because `ssh sophon <command>` loads this
+# profile too.
+if (-not (Test-StartedForCommand ([Environment]::GetCommandLineArgs() | Select-Object -Skip 1))) {
+    foreach ($name in 'PAGER', 'GIT_PAGER') {
+        if ([Environment]::GetEnvironmentVariable($name) -eq 'cat.exe') { Remove-Item "Env:$name" }
+    }
+    Remove-Variable name
+}
+
 function Update-WingetManifest {
     <#
     .SYNOPSIS
