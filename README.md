@@ -1509,7 +1509,7 @@ sshd_config                           sshd's config; copied to C:\ProgramData\ss
 
 dot_ssh/config                        ssh from sophon: a Host block for each other machine
 dot_claude/CLAUDE.md                  Claude Code: communication preferences, and how to work on each machine
-dot_config/powershell/profile.ps1     mise activation; the real profile
+dot_config/powershell/profile.ps1     mise activation, paging in a terminal; the real profile
 dot_config/husky/init.sh              git hooks get mise on PATH
 dot_config/mise/config.toml           the mise tools, each pinned or at `latest`; the setting that has mise call npm; the hook that links a new Ruby
 AppData/Roaming/topgrade.toml.tmpl    update policy - NOT dot_config, see below
@@ -1542,6 +1542,7 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_onchange_after_16_tailscale.ps1              keep Tailscale connected with nobody signed in
   run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
   run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
+  run_onchange_after_19_no_pager.ps1               PAGER and GIT_PAGER for this user, so commands do not page
   run_once_after_98_build_tools.ps1                VS Build Tools C++ workload, late so that a failure costs no other script
   run_after_99_winget_failures.ps1                 fail the apply when script 01 recorded a failure, on every apply
 ```
@@ -1640,6 +1641,13 @@ policy, which is per-edition, so pwsh 7 was unaffected and hid it. cmd.exe was
 never covered at all. Watch for `PSExecutionPolicyPreference` when diagnosing
 this: an `-ExecutionPolicy Bypass` parent sets it, child processes inherit it,
 and both editions then report a policy the real shell does not have.
+
+### Commands run without a pager
+
+A command run through Rex or ssh does not page its output, because script 19 sets
+`PAGER` and `GIT_PAGER` to `cat.exe` in the user environment. The profile unsets
+both variables in a terminal, so PowerShell still pages there. cmd.exe and Git
+Bash do not.
 
 ### Documents is redirected to OneDrive
 
