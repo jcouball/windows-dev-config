@@ -2913,6 +2913,8 @@ font. So the fonts take the route of any file winget cannot supply:
    installed for one user. The pins are in `.chezmoidata.toml`: a commit and a
    checksum per file for `MesloLGS NF`, a release and one archive checksum for
    `Fira Code`. The folder is not `exact`, so fonts installed by hand stay.
+   When GitHub does not serve a `MesloLGS NF` file, chezmoi downloads it from
+   jsDelivr.
 2. Script 13 registers each file under
    `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts`. A file in the
    folder is not a font until it has a value there. The value's name is the
