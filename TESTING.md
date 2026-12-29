@@ -332,6 +332,7 @@ gave. Read it before changing the script, and run those cases again.
 | 17 `ssh_agent`, the ssh-agent check, what the agent does with a key | #46 |
 | 18 `rex`, the Rex checks | its reading of winget's sources: `tests\rex.tests.ps1`; the install itself: #62 |
 | 19 `no_pager`, the pager lines in the profile, the pager checks | telling a command from a terminal: `tests\profile.tests.ps1`; the script and the checks: #109 |
+| 20 `rex_config_reload`, `init.lua`, the `init.lua` check | #113 |
 | 98 `build_tools`, and script 01 going on without Build Tools | #105 |
 | The rebuild as a whole | "Certification" in the README |
 

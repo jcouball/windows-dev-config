@@ -1,0 +1,5 @@
+-- The Rex server on sophon reads this file when it starts, and again at
+-- `rex config reload`, which script 20 runs when this file changes.
+--
+-- Nothing is set here. The file is managed so that a change to it on sophon
+-- shows in `chezmoi status`.

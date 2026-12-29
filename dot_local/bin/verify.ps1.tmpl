@@ -261,6 +261,13 @@ Test-Outcome 'winget has the rex source, as an explicit one' "Arg: $rexSource, E
     "Arg: $($source.Arg), Explicit: $("$($source.Explicit)".ToLower())"
 } { param($found) $found -eq "Arg: $rexSource, Explicit: true" }
 
+# %AppData%\rex\init.lua, which chezmoi manages. `rex config check` loads the
+# file without a server and exits 1 when the file has an error.
+Test-Outcome 'Rex finds no error in init.lua' 'exit code 0' {
+    $null = & $rexExe config check
+    "exit code $LASTEXITCODE"
+} { param($found) $found -eq 'exit code 0' }
+
 # --- chezmoi ----------------------------------------------------------------
 
 Write-Section 'chezmoi'
