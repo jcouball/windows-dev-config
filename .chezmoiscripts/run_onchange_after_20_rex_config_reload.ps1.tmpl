@@ -1,0 +1,40 @@
+# Have a running Rex server read its config file again.
+#
+# chezmoi manages %AppData%\rex\init.lua. A server reads that file only when
+# it starts and at `rex config reload`, and on sophon a server runs until
+# Windows shuts down. The line below holds the file's checksum, so this
+# script runs again when the file changes.
+#
+# init.lua: {{ include "AppData/Roaming/rex/init.lua" | sha256sum }}
+#
+# --autostart=false, because with no server running there is nothing to
+# reload, and this must not start one: the next server to start reads the
+# file. That case and a missing rex.exe both exit 0, since neither is a
+# reason to run the script again. A reload the server refuses exits 1, so
+# chezmoi does not record the script as run and the next apply tries again.
+
+# Continue, not Stop, because Windows PowerShell 5.1 turns anything a native
+# command writes to a redirected stderr into a terminating error under Stop.
+$ErrorActionPreference = 'Continue'
+
+$rex = Join-Path (Join-Path $env:ProgramFiles 'Rex Server') 'rex.exe'
+if (-not (Test-Path -LiteralPath $rex)) {
+    Write-Host 'Rex is not installed, so there is no server to reload'
+    exit 0
+}
+
+$said = @(& $rex --autostart=false config reload 2>&1 | ForEach-Object { "$_" })
+if ($LASTEXITCODE -eq 0) {
+    Write-Host 'The Rex server read init.lua again'
+    # A warning is a line the server skipped: the reload still counts.
+    foreach ($line in @($said | Where-Object { $_ -match '^warning ' })) { Write-Warning $line }
+    exit 0
+}
+if ($said -match 'no Rex server is running') {
+    Write-Host 'No Rex server is running: the next one to start reads init.lua'
+    exit 0
+}
+Write-Host 'The Rex server did not take init.lua:'
+foreach ($line in $said) { Write-Host "   $line" }
+Write-Host "If a line above names init.lua, fix it in the chezmoi source. Then run 'chezmoi apply' again."
+exit 1

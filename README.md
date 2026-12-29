@@ -985,8 +985,9 @@ The SSH checks stop at the server's configuration. A login needs an authorized
 private key, and none lives on the VM, so try one from an authorized machine
 against sophon after the next real apply. The Rex checks stop short of a
 connection for the same reason: they check that `rex` is on `PATH` once, in
-`%ProgramFiles%\Rex Server`, that it runs, and that the winget source is
-there. Neither has a `SKIP` line. Whether a client on another machine can
+`%ProgramFiles%\Rex Server`, that it runs, that the winget source is there,
+and that `init.lua` has no error. Neither has a `SKIP` line.
+Whether a client on another machine can
 connect is something no machine can check about itself, on sophon or in the
 VM, so it is not a check. The same goes for whether the ssh agent holds a key:
 private keys are kept on one machine, and the agent here holds none by design.
@@ -1513,6 +1514,7 @@ dot_config/powershell/profile.ps1     mise activation, paging in a terminal; the
 dot_config/husky/init.sh              git hooks get mise on PATH
 dot_config/mise/config.toml           the mise tools, each pinned or at `latest`; the setting that has mise call npm; the hook that links a new Ruby
 AppData/Roaming/topgrade.toml.tmpl    update policy - NOT dot_config, see below
+AppData/Roaming/rex/init.lua          Rex's config file, which sets nothing yet
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
 dot_local/bin/ruby-toolchains.ps1.tmpl   build the MSYS2 toolchains, link each Ruby to one
@@ -1543,6 +1545,7 @@ dot_local/bin/verify.ps1.tmpl     the checks a rebuilt machine has to pass
   run_onchange_after_17_ssh_agent.ps1              run the ssh-agent, so a key's passphrase is typed once
   run_onchange_after_18_rex.ps1                    the Rex server, from its publisher's winget source
   run_onchange_after_19_no_pager.ps1               PAGER and GIT_PAGER for this user, so commands do not page
+  run_onchange_after_20_rex_config_reload.ps1.tmpl   have a running Rex server read init.lua again, when the file changes
   run_once_after_98_build_tools.ps1                VS Build Tools C++ workload, late so that a failure costs no other script
   run_after_99_winget_failures.ps1                 fail the apply when script 01 recorded a failure, on every apply
 ```
@@ -1892,6 +1895,12 @@ runs until Windows shuts down, with or without sessions. After a restart the
 next connection starts it again, with nobody signed in. `rex server install`
 would make a Windows Service that starts at boot; it is not used, because it
 asks for the account's Windows password and keeps it with the service.
+
+**`%AppData%\rex\init.lua` is managed and sets nothing**, so a change to
+Rex's config file on sophon shows in `chezmoi status`. The server reads the
+file when it starts and at `rex config reload`, which script 20 runs when the
+file changes. A reload the server refuses fails the apply. `verify.ps1` checks
+the file with `rex config check`.
 
 **A Rex terminal is not elevated**, though the ssh session that started the
 server is. For work that needs administrator rights, use a plain ssh session.
