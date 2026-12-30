@@ -75,6 +75,7 @@ they are cloned into. Issues that span more than one of them are filed there.
     - [Tailscale](#tailscale)
     - [A second pwsh, just for sshd](#a-second-pwsh-just-for-sshd)
     - [What a session cannot do](#what-a-session-cannot-do)
+    - [A long job over ssh](#a-long-job-over-ssh)
     - [Rex](#rex)
     - [Set up a client](#set-up-a-client)
     - [Connect from sophon to another machine](#connect-from-sophon-to-another-machine)
@@ -869,6 +870,9 @@ the session is elevated already.
 & "$HOME\.local\bin\certify.ps1" -NoReplace         # stop if the VM is running
 ```
 
+Over ssh, a run stops when the session closes, so start it with
+`start-detached.ps1`: [A long job over ssh](#a-long-job-over-ssh).
+
 The three config repos' certification scripts take the same options, print the
 same check lines and verdicts, and make the same tag.
 [The certification script interface](https://github.com/jcouball/dev-config/blob/main/certification-interface.md)
@@ -1517,6 +1521,8 @@ AppData/Roaming/topgrade.toml.tmpl    update policy - NOT dot_config, see below
 AppData/Roaming/rex/init.lua          Rex's config file, which sets nothing yet
 dot_local/bin/sshd-pwsh-drift.ps1.tmpl   weekly, from topgrade: warn when sshd's pwsh lags
 dot_local/bin/mise-path.ps1              put mise back on the user PATH after winget drops it
+dot_local/bin/start-detached.ps1         start a command that outlasts the ssh session that started it
+dot_local/bin/wait-detached.ps1          wait for that command, and exit with its status
 dot_local/bin/ruby-toolchains.ps1.tmpl   build the MSYS2 toolchains, link each Ruby to one
 dot_local/bin/ruby-toolchains-packages.sh   its helper: install MSYS2 packages as of a date
 dot_local/bin/ruby-toolchains-archive.ps1   write each cached package set as a .tar, for the release
@@ -1862,6 +1868,66 @@ login without a commit to record it.
 - **Use stored credentials.** Expect `gh` and Git Credential Manager to fail
   inside a session; [Small gotchas](#small-gotchas) has the reason and the
   workaround.
+- **Leave a job running.** sshd stops everything a session started when the
+  session closes. [A long job over ssh](#a-long-job-over-ssh) starts one that
+  carries on.
+
+### A long job over ssh
+
+`~\.local\bin\start-detached.ps1` starts a command that carries on after the
+ssh session closes, and `wait-detached.ps1` waits for it from any later
+session:
+
+```powershell
+& "$HOME\.local\bin\start-detached.ps1" -Log "$HOME\scratch\run.log" -- "$HOME\.local\bin\certify.ps1" -Branch main
+& "$HOME\.local\bin\wait-detached.ps1" -Log "$HOME\scratch\run.log"
+```
+
+The first prints the job's process id, the log's path and whether the job is
+elevated, and returns. The job writes everything the command prints to the
+log and ends it with `DONE exit=<status>`. The second exits with that status
+once the line is there. sshd runs a command with `pwsh -c`, which turns every
+status but 0 into 1, so from another machine end the command with
+`; exit $LASTEXITCODE`:
+
+```sh
+ssh sophon '& "$HOME\.local\bin\wait-detached.ps1" -Log "$HOME\scratch\run.log"; exit $LASTEXITCODE'
+```
+
+- **The command is a program and its arguments**, after `--`. Each argument
+  reaches the program whole, so nothing is quoted twice. A pipeline goes in a
+  `.ps1` file first, and so do arguments of more than about 6,000 characters
+  together.
+- **The program is a `.ps1`, `.exe`, `.com`, `.bat` or `.cmd` file.** Any
+  other file is refused. Start a `.js`, `.vbs` or `.wsf` file with
+  `cscript.exe`.
+- **An argument to a `.cmd` or `.bat` file is refused** when it holds
+  `& | < > ^ %` or a double quote, which cmd.exe reads as its own syntax. Put
+  the call in a `.ps1` file and start that file. Or start the program the
+  batch file starts: `bundle.bat` runs `ruby.exe` with the `bundle` script
+  beside it, so give `start-detached.ps1` `ruby.exe`, then that script's path,
+  then the arguments. An argument that holds a space or `, ; =` is passed in
+  double quotes, so `%~1` is the argument and `%1` has the quotes.
+- **An argument with a double quote is refused for the Windows Script Host**:
+  `cscript.exe` and `wscript.exe`. The script host drops the quote.
+- **Nobody can answer the job.** A `.ps1` that prompts fails at the prompt,
+  and a program that reads standard input finds it at its end.
+- **A process the command leaves running holds the `DONE` line back** until
+  that process ends, even with its output sent to `nul`. Start such a process
+  with `Start-Process -WindowStyle Hidden`.
+- **Run `wait-detached.ps1` once `start-detached.ps1` has returned.**
+- **The log must not exist yet.** Whoever starts the job names the log and
+  removes it. The log names the program and not its arguments.
+- **The job has a new logon's environment**, not the session's: a variable set
+  in the session is not there.
+- **Read the first word of the last line `wait-detached.ps1` prints**: `DONE`,
+  `TIMEOUT` when `-TimeoutSeconds` passed with the job still running (exit
+  124), or `LOST` when the job's process is gone and the log has no `DONE`
+  line (exit 125).
+
+A Rex terminal needs neither script, because the Rex server holds its jobs,
+and cannot use the first: WMI refuses it. Use them for a job that needs the
+administrator rights only an ssh session has.
 
 ### Rex
 
