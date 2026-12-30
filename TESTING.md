@@ -334,6 +334,7 @@ gave. Read it before changing the script, and run those cases again.
 | 19 `no_pager`, the pager lines in the profile, the pager checks | telling a command from a terminal: `tests\profile.tests.ps1`; the script and the checks: #109 |
 | 20 `rex_config_reload`, `init.lua`, the `init.lua` check | #113 |
 | 98 `build_tools`, and script 01 going on without Build Tools | #105 |
+| `start-detached.ps1`, `wait-detached.ps1` | `tests\start-detached.tests.ps1`; a job across a closed ssh session, and the refusal in a Rex terminal: #114 |
 | The rebuild as a whole | "Certification" in the README |
 
 ## Departing from this file
