@@ -1475,9 +1475,10 @@ each `latest` stands at in `Version`.
                     topgrade                updates, never installs
 ```
 
-Top-down is provisioning. Bottom-up is maintenance. One rule keeps the two
-coherent. **topgrade never introduces anything new.** If a tool appears on
-this machine that isn't in the repo, the system has a hole in it.
+Top-down is provisioning. Bottom-up is maintenance. The rule that keeps it
+coherent is that **topgrade never introduces anything new.** If a tool appears
+on this machine that isn't in the repo, something was installed without being
+declared.
 
 ### Ownership rules
 
@@ -3348,11 +3349,10 @@ remedy.
 
 ### The bootstrap ordering problem
 
-1Password templates create a chicken-and-egg problem. `chezmoi apply` needs
-`op`, but `op` arrives via the winget manifest, which is the apply. The `op`
-CLI is also a separate package from the desktop app and needs CLI integration
-enabled there before it will unlock. A rebuild using secret templates is three
-steps:
+1Password templates create an ordering problem. `chezmoi apply` needs `op`, but
+`op` arrives via the winget manifest, which is the apply. The `op` CLI is also
+a separate package from the desktop app and needs CLI integration enabled there
+before it will unlock. A rebuild using secret templates is three steps:
 
 ```powershell
 winget install twpayne.chezmoi AgileBits.1Password AgileBits.1Password.CLI --source winget
